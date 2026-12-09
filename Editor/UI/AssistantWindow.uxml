@@ -1,0 +1,32 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:uie="UnityEditor.UIElements">
+    <ui:VisualElement name="root" class="ua-root">
+        <ui:VisualElement name="banners" class="ua-banners" />
+        <ui:VisualElement name="setup-container" class="ua-fill" />
+        <ui:ScrollView name="key-container" class="ua-fill" />
+        <ui:VisualElement name="chat" class="ua-chat ua-fill">
+            <ui:VisualElement name="toolbar" class="ua-toolbar">
+                <ui:VisualElement name="mode-toggle" class="ua-mode-toggle">
+                    <ui:Button name="mode-ask" text="Ask" tooltip="The assistant looks, explains and selects things. It won't change your project." class="ua-mode-button" />
+                    <ui:Button name="mode-doit" text="Do it" tooltip="The assistant can also change files, scenes and assets." class="ua-mode-button" />
+                </ui:VisualElement>
+                <ui:VisualElement class="ua-spacer" />
+                <ui:Button name="new-conversation" text="New conversation" tooltip="Start fresh. The assistant forgets this conversation." />
+            </ui:VisualElement>
+            <ui:Label name="doit-warning" class="ua-doit-warning" />
+            <ui:ScrollView name="transcript" class="ua-transcript" />
+            <ui:VisualElement name="composer" class="ua-composer">
+                <ui:TextField name="input" multiline="true" class="ua-input" />
+                <ui:VisualElement class="ua-composer-buttons">
+                    <ui:Button name="send" text="Send" class="ua-primary" tooltip="Send (Enter). Shift+Enter adds a new line." />
+                    <ui:Button name="stop" text="Stop" tooltip="Stop the current answer." />
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement class="ua-footer">
+                <ui:Label name="footer" text="Uses the studio's Claude account" />
+                <ui:VisualElement class="ua-spacer" />
+                <ui:Label name="cost" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:Label name="unsupported" class="ua-unsupported" text="Windows only for now." />
+    </ui:VisualElement>
+</ui:UXML>
