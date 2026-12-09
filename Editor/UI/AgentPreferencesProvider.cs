@@ -34,8 +34,6 @@ namespace UnityAgent
 
             var s = AgentUserSettings.Instance;
             page.Add(Title(AssistantPaths.DisplayName));
-            page.Add(Note("These settings apply to every project on this computer."));
-            page.Add(SavedIn(SessionStore.SettingsFile, SessionStore.SettingsFile));
 
             page.Add(Heading("New sessions"));
             // Names, versions and effort levels come from the Models API (fetched when the assistant window opens).
@@ -97,6 +95,28 @@ namespace UnityAgent
             }) { text = "Reset colours", tooltip = "Back to the standard blue (Ask) and orange (Do it)" };
             reset.AddToClassList("ua-settings-button");
             page.Add(reset);
+
+            page.Add(Heading("About"));
+            page.Add(Note("These settings apply to every project on this computer."));
+            page.Add(SavedIn(SessionStore.SettingsFile, SessionStore.SettingsFile));
+            page.Add(Row("Version", "The installed version of the " + AssistantPaths.DisplayName + " package.", new Label(PackageVersion)));
+            page.Add(Row("Source", "The package's GitHub repository: source code, release notes and install instructions.", UrlLink(RepositoryUrl)));
+        }
+
+        public const string RepositoryUrl = "https://github.com/Arlorean/Unity.Agent";
+
+        /// <summary>The installed package version, e.g. "0.2.4".</summary>
+        public static string PackageVersion =>
+            UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(AgentPreferencesProvider).Assembly)?.version ?? "unknown";
+
+        /// <summary>A web link: click opens it in the browser, right-click copies it.</summary>
+        public static Label UrlLink(string url)
+        {
+            var link = new Label(url) { tooltip = url + System.Environment.NewLine + "Click to open in your browser. Right-click to copy the link." };
+            link.AddToClassList("ua-path-link");
+            link.RegisterCallback<ClickEvent>(e => { if (e.button == 0) Application.OpenURL(url); });
+            link.AddManipulator(new ContextualMenuManipulator(evt => evt.menu.AppendAction("Copy Link", _ => EditorGUIUtility.systemCopyBuffer = url)));
+            return link;
         }
 
         /// <summary>"Saved in &lt;path&gt;" where the path is a link: click opens the file, right-click copies the path.</summary>

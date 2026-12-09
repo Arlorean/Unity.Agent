@@ -1,6 +1,6 @@
 {
   "name": "com.arlorean.unity-agent",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "displayName": "Unity Agent",
   "description": "In-Editor AI assistant window powered by Claude Code, with automatic setup of Claude Code, the Unity CLI and the Unity plugin.",
   "unity": "6000.6",

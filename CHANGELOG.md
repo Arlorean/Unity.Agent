@@ -4,6 +4,12 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.5] - 2026-12-09
+
+### Changed
+- Preferences > Unity Agent: where the settings are saved is now in a new About section at the bottom, with the
+  installed package version and a link to the GitHub repository (click opens it, right-click copies it).
+
 ## [0.2.4] - 2026-12-09
 
 ### Added
