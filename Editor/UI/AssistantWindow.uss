@@ -218,3 +218,11 @@
 .ua-saved-in { flex-direction: row; align-items: center; flex-wrap: wrap; }
 .ua-saved-in .ua-settings-note { margin: 0 4px 0 0; }
 .ua-path-link { font-size: 11px; color: #4EA1FF; border-bottom-width: 1px; border-color: rgba(78, 161, 255, 0.5); cursor: link; }
+
+/* Search clear button */
+.ua-search-field > .unity-text-field__input { padding-right: 18px; }
+.ua-search-clear {
+    position: absolute; right: 2px; top: 1px; bottom: 1px; width: 16px; margin: 0; padding: 0;
+    border-width: 0; background-color: rgba(0, 0, 0, 0); font-size: 10px; opacity: 0.6; -unity-text-align: middle-center;
+}
+.ua-search-clear:hover { opacity: 1; background-color: rgba(128, 128, 128, 0.25); border-radius: 8px; }

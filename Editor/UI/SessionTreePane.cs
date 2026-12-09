@@ -111,6 +111,13 @@ namespace UnityAgent
             m_Search.Add(placeholder);
             m_Search.RegisterValueChangedCallback(e => placeholder.style.display = string.IsNullOrEmpty(e.newValue) ? DisplayStyle.Flex : DisplayStyle.None);
 
+            // ✕ at the end of the field clears the search (shown only when there is something to clear).
+            var clear = new Button(() => { m_Search.value = ""; m_Search.Focus(); }) { text = "✕", tooltip = "Clear the search (Esc)" };
+            clear.AddToClassList("ua-search-clear");
+            clear.style.display = DisplayStyle.None;
+            m_Search.Add(clear);
+            m_Search.RegisterValueChangedCallback(e => clear.style.display = string.IsNullOrEmpty(e.newValue) ? DisplayStyle.None : DisplayStyle.Flex);
+
             m_AiToggle = new Toggle("AI") { tooltip = "AI search: finds sessions by meaning, even with different words or misspellings. Press Enter to search (uses a small amount of AI credit)." };
             m_AiToggle.AddToClassList("ua-ai-toggle");
             m_AiToggle.RegisterValueChangedCallback(_ => { m_AiHits = null; m_AiQuery = null; OnSearchChanged(); });

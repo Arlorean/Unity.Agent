@@ -357,10 +357,22 @@ namespace UnityAgent
             m_ScrollToHit = m_Hit != null;
             Render();
             if (changed && m_Hit == null) ScrollToBottom();
-            if (changed) m_Input.schedule.Execute(() => m_Input.Focus());
+            if (changed) m_Input.schedule.Execute(FocusInputUnlessTypingElsewhere);
         }
 
         string m_HitSignature;
+
+        /// <summary>
+        /// Puts the cursor in the prompt, unless the user is typing in another text field (e.g. the search box,
+        /// where find-as-you-type opens sessions while they are still typing).
+        /// </summary>
+        void FocusInputUnlessTypingElsewhere()
+        {
+            var focused = panel?.focusController?.focusedElement as VisualElement;
+            var field = focused?.GetFirstAncestorOfType<TextField>() ?? focused as TextField;
+            if (field != null && field != m_Input) return;
+            m_Input.Focus();
+        }
 
         public void SetHit(SearchHit hit, int index, int total)
         {
