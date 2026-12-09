@@ -140,6 +140,26 @@ namespace UnityAgent
             RaiseChanged();
         }
 
+        /// <summary>
+        /// Called after a key is validated and stored. Earlier "key isn't working" errors would otherwise
+        /// remain the last thing in the transcript and make the new key look broken.
+        /// </summary>
+        public static void OnKeySaved()
+        {
+            KeyRejected = false;
+            bool hadKeyError = false;
+            foreach (var e in Data.entries)
+            {
+                if (e.action != EntryAction.KeySetup) continue;
+                e.action = EntryAction.None;
+                hadKeyError = true;
+            }
+            if (hadKeyError || Data.entries.Count > 0)
+                Data.entries.Add(new TranscriptEntry { kind = EntryKind.Notice, text = "The AI key is set up and working. You can ask your question now.", mode = Data.mode });
+            ConversationStore.Save(Data);
+            RaiseChanged();
+        }
+
         public static void SetMode(AssistantMode mode)
         {
             Data.mode = mode;
