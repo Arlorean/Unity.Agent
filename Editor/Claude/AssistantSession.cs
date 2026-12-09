@@ -147,14 +147,9 @@ namespace UnityAgent
         public static void OnKeySaved()
         {
             KeyRejected = false;
-            bool hadKeyError = false;
-            foreach (var e in Data.entries)
-            {
-                if (e.action != EntryAction.KeySetup) continue;
-                e.action = EntryAction.None;
-                hadKeyError = true;
-            }
-            if (hadKeyError || Data.entries.Count > 0)
+            // Remove the old "key isn't working" messages entirely; leaving them on screen makes the new key look broken.
+            int removed = Data.entries.RemoveAll(e => e.action == EntryAction.KeySetup);
+            if (removed > 0 || Data.entries.Count > 0)
                 Data.entries.Add(new TranscriptEntry { kind = EntryKind.Notice, text = "The AI key is set up and working. You can ask your question now.", mode = Data.mode });
             ConversationStore.Save(Data);
             RaiseChanged();
