@@ -4,6 +4,14 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.4] - 2026-12-09
+
+### Added
+- Setup now checks that Git is installed (Unity's Package Manager needs it for git-URL packages). If it isn't,
+  the latest Git for Windows is downloaded from GitHub, its signature is checked (Johannes Schindelin), and it is
+  installed silently for the current user into %LOCALAPPDATA%\Programs\Git with no admin prompt, and added to the
+  user PATH. `UNITY_AGENT_DETECT_ONLY=1` turns this off like the other installs.
+
 ## [0.2.3] - 2026-12-09
 
 ### Fixed

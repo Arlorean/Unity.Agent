@@ -8,7 +8,7 @@ using UnityEditor;
 namespace UnityAgent
 {
     /// <summary>
-    /// Package Manager-style background setup: Claude Code, the Unity CLI, Unity sign-in,
+    /// Package Manager-style background setup: Git, Claude Code, the Unity CLI, Unity sign-in,
     /// the Unity plugin for Claude Code, and a project check. Runs once per Editor session,
     /// about two seconds after load, entirely off the main thread.
     /// </summary>
@@ -26,6 +26,7 @@ namespace UnityAgent
         static double s_StartAt = -1;
         static CancellationTokenSource s_Cts;
 
+        static readonly GitStep s_Git = new GitStep();
         static readonly ClaudeCodeStep s_Claude = new ClaudeCodeStep();
         static readonly UnityCliStep s_UnityCli = new UnityCliStep();
         static readonly UnityCliAuthStep s_Auth = new UnityCliAuthStep(() => s_UnityCliExe);
@@ -42,6 +43,7 @@ namespace UnityAgent
         {
             get
             {
+                yield return s_Git;
                 yield return s_Claude;
                 yield return s_UnityCli;
                 yield return s_Auth;
@@ -101,6 +103,7 @@ namespace UnityAgent
                 try
                 {
                     AssistantLog.Info("Setup started");
+                    await s_Git.RunAsync(ct).ConfigureAwait(false);
                     await s_Claude.RunAsync(ct).ConfigureAwait(false);
                     SetClaude(s_Claude.Status == StepStatus.Ready ? s_Claude.ExePath : null);
 

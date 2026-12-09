@@ -3,13 +3,13 @@
 **Install:** in Unity 6.6+, open **Window > Package Manager > + > Install package from git URL…** and paste:
 
 ```
-https://github.com/Arlorean/Unity.Agent.git#v0.2.3
+https://github.com/Arlorean/Unity.Agent.git#v0.2.4
 ```
 
 or add this line to `dependencies` in your project's `Packages/manifest.json`:
 
 ```json
-"com.arlorean.unity-agent": "https://github.com/Arlorean/Unity.Agent.git#v0.2.3"
+"com.arlorean.unity-agent": "https://github.com/Arlorean/Unity.Agent.git#v0.2.4"
 ```
 
 That's all: the project sets itself up. Open the assistant with the Claude button on the main toolbar, or **Tools > Unity Agent > Open**.
@@ -26,7 +26,7 @@ An AI assistant inside the Unity Editor, powered by [Claude Code](https://code.c
 - [Git for Windows](https://git-scm.com/download/win) (Unity needs it to install git packages).
 - A Claude Console API key (from your studio's account).
 
-Claude Code, the Unity CLI and Unity's plugin for Claude Code are installed and kept up to date automatically in the background. The first time you open the window it asks for the API key, which is stored in Windows Credential Manager.
+Claude Code, the Unity CLI and Unity's plugin for Claude Code are installed and kept up to date automatically in the background. If Git is missing it's installed too, silently and just for the current user. The first time you open the window it asks for the API key, which is stored in Windows Credential Manager.
 
 ## Using it
 

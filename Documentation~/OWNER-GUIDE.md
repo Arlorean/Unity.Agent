@@ -20,10 +20,10 @@ This is for the person who looks after the tool (the "owner"). Teammates only ev
 In the project's `Packages/manifest.json`, add to `dependencies`:
 
 ```json
-"com.arlorean.unity-agent": "https://github.com/Arlorean/Unity.Agent.git#v0.2.3"
+"com.arlorean.unity-agent": "https://github.com/Arlorean/Unity.Agent.git#v0.2.4"
 ```
 
-Always **pin to a tag** (`#v0.2.3`). Without a tag, everyone gets whatever is on the default branch when their Unity resolves packages.
+Always **pin to a tag** (`#v0.2.4`). Without a tag, everyone gets whatever is on the default branch when their Unity resolves packages.
 
 ## 4. Project setup is automatic
 
@@ -44,7 +44,7 @@ Note: Claude Code ignores a project's own `.claude/settings.json` *allow* rules 
 
 On each teammate's machine (you can do this for them):
 
-1. Pull the project and open it in Unity. Claude Code, the Unity CLI and Unity's plugin for Claude Code install themselves silently in the background. Nothing pops up.
+1. Pull the project and open it in Unity. Claude Code, the Unity CLI and Unity's plugin for Claude Code install themselves silently in the background, and so does Git for Windows if it's missing (per user, no admin prompt). Nothing pops up.
 2. The Claude button appears in the right-hand group of the main toolbar the first time the package loads in a project (Unity hides custom toolbar buttons by default, so the package turns it on once per project). To hide or show it later, right-click the main toolbar and tick **Unity Agent/Open Assistant**. The menu item **Tools > Unity Agent > Open** always works too.
 3. Open the assistant. The first time it asks for the AI key:
    - **Paste key**: paste it into the masked field and press **Save key**, or
@@ -86,7 +86,7 @@ If your machines have managed security software, ask IT to allow:
 
 The package checks each binary's Authenticode signature and refuses to use one that isn't validly signed by the expected publisher.
 
-If IT installs and updates the tools itself, set the user or machine environment variable **`UNITY_AGENT_DETECT_ONLY=1`**: the package then only looks for Claude Code, the Unity CLI and the Unity plugin, and never installs or updates anything. The Unity plugin is accepted from any source (for example one your organization syncs from claude.ai).
+If IT installs and updates the tools itself, set the user or machine environment variable **`UNITY_AGENT_DETECT_ONLY=1`**: the package then only looks for Git, Claude Code, the Unity CLI and the Unity plugin, and never installs or updates anything. The Unity plugin is accepted from any source (for example one your organization syncs from claude.ai).
 
 ## 9. When something goes wrong
 

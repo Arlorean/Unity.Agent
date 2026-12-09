@@ -161,3 +161,10 @@ Sources: https://platform.claude.com/docs/en/api/models/list · https://platform
 - MCP tools are allowed per server with `mcp__<server>` (unanchored `mcp__*` allow rules are ignored).
 - `PowerShell(unity *)` allows a single command whose quoted argument spans several lines, but refuses a script that first assigns the code to a variable (`$code = @'…'@`), because each statement is checked separately. A real run that wrapped `unity command script eval` this way was refused; with the rule stated in every message, the model passes the code inline and the command runs.
 - A session's system prompt is recorded on its first message and reused on resume, so rules that must reach existing sessions go in the per-message header.
+
+## 15. Git for Windows (checked 2026-12-09)
+
+- Unity's Package Manager runs the Git installed on the computer to clone git-URL packages (`upm.log`: "Cloning git package: Repository: 'https://github.com/…'"); Unity 6.6 ships no `git.exe`. Unity's manual: "make sure you installed the Git client (minimum version 2.14.0) on your computer and that you have added the Git executable path to the PATH system environment variable."
+- Latest release from `https://api.github.com/repos/git-for-windows/git/releases/latest`; the installers are `Git-<version>-64-bit.exe` and `Git-<version>-arm64.exe`. The installer and the installed `git.exe` are signed `CN=Johannes Schindelin, O=Johannes Schindelin, L=Bruehl, C=DE`.
+- The installer (`installer/install.iss` in git-for-windows/build-extra) has `PrivilegesRequired=none`. Run without admin rights it writes PATH and its registry keys under HKCU, so `/VERYSILENT /NORESTART /NOCANCEL /SP- /SUPPRESSMSGBOXES /o:PathOption=Cmd "/DIR=%LOCALAPPDATA%\Programs\Git"` installs it for the current user without a UAC prompt.
+- Not yet run end to end on a machine without Git (this machine already has it); the download, release parsing and signature check were tested.
