@@ -118,3 +118,11 @@ Sources: https://platform.claude.com/docs/en/api/models/list · https://platform
 | Headers | ⚠️ `x-api-key` still works but is now called the legacy header (preferred: `Authorization: Bearer`); `anthropic-version: 2023-06-01` is still valid (latest is `2026-10-21`; the header is optional for this endpoint). We keep `x-api-key` + `2023-06-01`, as planned; both are supported. |
 | Invalid key | ✅ 401 `authentication_error`. |
 | Out of credit / spend limit | ⚠️ Not pinned down in the docs: 402 `billing_error`, 400 `invalid_request_error` ("credit balance is too low" or workspace spend limit), or 429 with `enforced_spend_limit_reached`. We treat 402, or any body mentioning credit balance / billing / spend limit, as "budget has run out". |
+
+## 10. Found during testing on the build machine
+
+- **PowerShell module path**: when Unity is started from a PowerShell 7 session, child `powershell.exe` (5.1) processes inherit pwsh's `PSModulePath` and fail to load `Microsoft.PowerShell.Security`, so `Get-AuthenticodeSignature` is "not found". The package clears `PSModulePath` for every PowerShell child process.
+- **WinGet installs** of Claude Code live behind a symlink in `%LOCALAPPDATA%\Microsoft\WinGet\Links`; the signature check resolves the link first. WinGet installs don't auto-update.
+- **Unity plugin from claude.ai**: an organization can sync the Unity plugin to users as `unity@synced`. The package accepts any enabled `unity@…` plugin and only runs updates for its own `unity@unity-agent-plugin` install.
+- **Headless permission check** (Claude Code 2.1.332, Ask mode flags): `unity --version` ran via the Bash tool; `Edit`/`Write` were absent from the session's tools; a `PowerShell` `Get-ChildItem` call was denied by `dontAsk`.
+- **Bad key**: with an invalid `ANTHROPIC_API_KEY`, the stream contains an `assistant` message with `"error":"authentication_failed"` and text "Invalid API key · Fix external API key", then a `result` with `is_error:true`. The window shows the friendly "key isn't working" message and the key setup.

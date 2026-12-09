@@ -54,6 +54,12 @@ namespace UnityAgent
             Details = AssistantLog.Redact(string.IsNullOrEmpty(Details) ? details : Details + "\n" + details);
         }
 
+        /// <summary>
+        /// Set the environment variable UNITY_AGENT_DETECT_ONLY=1 (for example on IT-managed machines)
+        /// to only detect tools: nothing is installed or updated.
+        /// </summary>
+        public static bool DetectOnly => System.Environment.GetEnvironmentVariable("UNITY_AGENT_DETECT_ONLY") == "1";
+
         public async Task RunAsync(CancellationToken ct)
         {
             SetStatus(StepStatus.Checking, FriendlyName, "");
@@ -61,11 +67,16 @@ namespace UnityAgent
             {
                 if (await Detect(ct).ConfigureAwait(false))
                 {
-                    await UpdateIfDue(ct).ConfigureAwait(false);
+                    if (!DetectOnly) await UpdateIfDue(ct).ConfigureAwait(false);
                     if (Status == StepStatus.Checking || Status == StepStatus.Installing) SetStatus(StepStatus.Ready, "Ready");
                     return;
                 }
                 if (Status == StepStatus.NeedsUser || Status == StepStatus.Failed || !CanInstall) return;
+                if (DetectOnly)
+                {
+                    Fail("Not found, and UNITY_AGENT_DETECT_ONLY=1 prevents installing it.");
+                    return;
+                }
 
                 for (int attempt = 1; attempt <= 2; attempt++)
                 {

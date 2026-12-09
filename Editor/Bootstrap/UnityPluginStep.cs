@@ -28,22 +28,34 @@ namespace UnityAgent
             if (exe == null) { Fail("Claude Code isn't available."); return false; }
             var r = await ProcessRunner.RunAsync(exe, "plugin list --json", s_Env, null, TimeSpan.FromSeconds(90), ct).ConfigureAwait(false);
             if (!r.Ok) { AppendDetails("plugin list: " + r); return false; }
-            return ListContainsPlugin(r.StdOut);
+            FoundId = FindUnityPlugin(r.StdOut);
+            if (FoundId != null) AssistantLog.Info("Unity plugin found: " + FoundId);
+            return FoundId != null;
         }
 
-        public static bool ListContainsPlugin(string json)
+        /// <summary>The installed Unity plugin id (ours, or one synced from claude.ai / another marketplace).</summary>
+        public string FoundId { get; private set; }
+
+        /// <summary>Returns the id of an enabled Unity plugin, preferring unity@unity-agent-plugin; null if none.</summary>
+        public static string FindUnityPlugin(string json)
         {
             if (Json.TryParse(json.Trim(), out var root))
             {
                 var list = root as List<object> ?? Json.Arr(root, "plugins") ?? Json.Arr(root, "installed");
                 if (list != null)
                 {
+                    string other = null;
                     foreach (var p in list)
-                        if (Json.Str(p, "id") == PluginId && Json.Bool(p, "enabled", true)) return true;
-                    return false;
+                    {
+                        var id = Json.Str(p, "id") ?? "";
+                        if (!Json.Bool(p, "enabled", true)) continue;
+                        if (id == PluginId) return id;
+                        if (other == null && id.StartsWith("unity@", StringComparison.Ordinal)) other = id;
+                    }
+                    return other;
                 }
             }
-            return json.Contains(PluginId);
+            return json.Contains(PluginId) ? PluginId : null;
         }
 
         public override async Task<bool> Install(CancellationToken ct)
@@ -62,7 +74,8 @@ namespace UnityAgent
         public override async Task UpdateIfDue(CancellationToken ct)
         {
             var exe = m_ClaudeExe();
-            if (exe == null || !UpdateClock.IsDue(Id)) return;
+            // Only update our own marketplace install; synced or org-managed copies update themselves.
+            if (exe == null || FoundId != PluginId || !UpdateClock.IsDue(Id)) return;
             var r = await ProcessRunner.RunAsync(exe, "plugin marketplace update " + MarketplaceName, s_Env, null, TimeSpan.FromMinutes(5), ct).ConfigureAwait(false);
             AssistantLog.Info("plugin marketplace update: " + r);
             var u = await ProcessRunner.RunAsync(exe, "plugin update " + PluginId + " --scope user", s_Env, null, TimeSpan.FromMinutes(5), ct).ConfigureAwait(false);

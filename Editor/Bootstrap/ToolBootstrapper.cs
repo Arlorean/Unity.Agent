@@ -111,8 +111,8 @@ namespace UnityAgent
 
                     await s_Auth.RunAsync(ct).ConfigureAwait(false);
 
-                    if (s_ClaudeExe != null) await s_Plugin.RunAsync(ct).ConfigureAwait(false);
-                    else PluginSkipped();
+                    // Without Claude Code this step fails fast with a clear reason rather than staying "not checked".
+                    await s_Plugin.RunAsync(ct).ConfigureAwait(false);
 
                     await s_Project.RunAsync(ct).ConfigureAwait(false);
                     AssistantLog.Info("Setup finished");
@@ -129,11 +129,6 @@ namespace UnityAgent
                 }
             });
 #endif
-        }
-
-        static void PluginSkipped()
-        {
-            AssistantLog.Warn("Skipping the Unity plugin step because Claude Code isn't available.");
         }
 
         static void SetClaude(string path)

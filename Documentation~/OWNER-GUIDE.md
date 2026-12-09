@@ -84,6 +84,8 @@ If your machines have managed security software, ask IT to allow:
 
 The package checks each binary's Authenticode signature and refuses to use one that isn't validly signed by the expected publisher.
 
+If IT installs and updates the tools itself, set the user or machine environment variable **`UNITY_AGENT_DETECT_ONLY=1`**: the package then only looks for Claude Code, the Unity CLI and the Unity plugin, and never installs or updates anything. The Unity plugin is accepted from any source (for example one your organization syncs from claude.ai).
+
 ## 9. When something goes wrong
 
 - **Tools > Unity Agent > Diagnostics** shows every setup step, the paths in use, whether a key is stored (never the key itself), `claude doctor` and `unity doctor` output and the last 200 log lines. **Copy all** puts it on the clipboard. **Re-run setup** starts the background setup again.

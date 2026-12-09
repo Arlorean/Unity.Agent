@@ -166,7 +166,12 @@ namespace UnityAgent
             // -EncodedCommand avoids every quoting problem with the script text.
             var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
             var args = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand " + encoded;
-            return RunAsync(PowerShellExe, args, env, null, timeout, ct);
+            // If Unity was started from PowerShell 7, the inherited PSModulePath points at pwsh modules and
+            // Windows PowerShell 5.1 then fails to load its own (e.g. Get-AuthenticodeSignature). Without the
+            // variable, 5.1 falls back to its default module path.
+            var fullEnv = new Dictionary<string, string> { ["PSModulePath"] = null };
+            if (env != null) foreach (var kv in env) fullEnv[kv.Key] = kv.Value;
+            return RunAsync(PowerShellExe, args, fullEnv, null, timeout, ct);
         }
 
         /// <summary>Quotes one argument using the Windows CommandLineToArgvW rules.</summary>

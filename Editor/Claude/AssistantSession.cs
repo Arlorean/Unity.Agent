@@ -209,7 +209,14 @@ namespace UnityAgent
                     break;
 
                 case AssistantMessageEvent msg when !msg.IsSubagent:
-                    if (msg.Error != null) s_LastAssistantError = msg.Error;
+                    if (msg.Error != null)
+                    {
+                        // Error messages ("Invalid API key · Fix external API key") are technical; the
+                        // friendly version is added when the run finishes.
+                        s_LastAssistantError = msg.Error;
+                        AssistantLog.Warn("Claude reported " + msg.Error + ": " + msg.Text);
+                        break;
+                    }
                     // Text already streamed via deltas is not added twice.
                     if (!string.IsNullOrEmpty(msg.Text) && (msg.MessageId == null || !s_StreamedMessageIds.Contains(msg.MessageId)))
                         AppendAssistantText(msg.MessageId, msg.Text);
