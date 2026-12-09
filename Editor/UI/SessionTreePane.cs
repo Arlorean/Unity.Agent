@@ -720,6 +720,9 @@ namespace UnityAgent
             return node.Kind == NodeKind.Folder ? node.FolderId : node.Kind == NodeKind.Session ? node.Session.folderId ?? "" : "";
         }
 
+        /// <summary>Clears the search box (the ✕ on the find bar).</summary>
+        public void ClearSearch() => m_Search.value = "";
+
         /// <summary>Starts a new session in the selected folder (the + button beside the session title).</summary>
         public void RequestNewSession()
         {

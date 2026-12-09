@@ -229,6 +229,7 @@ namespace UnityAgent
             };
             m_Panel.KeySetupRequested += () => { m_ShowKeySetupRequested = true; Refresh(); };
             m_Panel.NewSessionRequested += () => m_Tree.RequestNewSession();
+            m_Panel.CancelSearchRequested += () => m_Tree.ClearSearch();
             m_Panel.ToggleSessionListRequested += () => SetSessionListShown(!SessionListShown);
             m_Tree.ObjectsDropped += objects => m_Panel.AddAttached(objects);
             // Collapse the session list until the layout exists (CollapseChild needs a laid-out view).

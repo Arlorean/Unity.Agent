@@ -50,6 +50,8 @@ namespace UnityAgent
         public event Action ToggleSessionListRequested;
         /// <summary>The + button was pressed.</summary>
         public event Action NewSessionRequested;
+        /// <summary>The ✕ on the find bar was pressed.</summary>
+        public event Action CancelSearchRequested;
 
         readonly PanelToggleButton m_PanelToggle;
 
@@ -78,6 +80,9 @@ namespace UnityAgent
 
             m_FindBar = new VisualElement();
             m_FindBar.AddToClassList("ua-find-bar");
+            var cancel = new Button(() => CancelSearchRequested?.Invoke()) { text = "✕", tooltip = "Cancel the search" };
+            cancel.AddToClassList("ua-find-cancel");
+            m_FindBar.Add(cancel);
             m_FindLabel = new Label();
             m_FindLabel.AddToClassList("ua-find-label");
             m_FindBar.Add(m_FindLabel);
