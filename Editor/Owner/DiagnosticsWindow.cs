@@ -102,6 +102,7 @@ namespace UnityAgent
                 m_Steps.Add(row);
             }
             if (BootstrapState.Steps.Count == 0) m_Steps.Add(new Label("Not started yet."));
+            foreach (var line in AutoProjectSetup.Status) m_Steps.Add(new Label("project: " + line));
             m_KeyState.text = "API key stored: " + (WindowsCredentialStore.HasKey ? "yes (Windows Credential Manager)" : "no");
             m_Paths.SetValueWithoutNotify(PathsText());
             m_Checks.SetValueWithoutNotify(string.IsNullOrEmpty(m_ChecksText) ? "Press \"Run checks\"." : m_ChecksText);

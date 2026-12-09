@@ -101,14 +101,6 @@ namespace UnityAgent
             }
         }
 
-        public static bool ProjectNeedsSetup
-        {
-            get
-            {
-                var s = Get(ProjectCheckStep.StepId);
-                return s != null && s.status == StepStatus.NeedsUser;
-            }
-        }
 
         public static string DetailsText()
         {

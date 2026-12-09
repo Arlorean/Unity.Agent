@@ -3,16 +3,16 @@
 **Install:** in Unity 6.6+, open **Window > Package Manager > + > Install package from git URL…** and paste:
 
 ```
-https://github.com/Arlorean/Unity.Agent.git#v0.2.0
+https://github.com/Arlorean/Unity.Agent.git#v0.2.1
 ```
 
 or add this line to `dependencies` in your project's `Packages/manifest.json`:
 
 ```json
-"com.arlorean.unity-agent": "https://github.com/Arlorean/Unity.Agent.git#v0.2.0"
+"com.arlorean.unity-agent": "https://github.com/Arlorean/Unity.Agent.git#v0.2.1"
 ```
 
-Then open it with **Tools > Unity Agent > Open**, or the Claude button on the main toolbar.
+That's all: the project sets itself up. Open the assistant with the Claude button on the main toolbar, or **Tools > Unity Agent > Open**.
 
 ---
 
@@ -38,7 +38,7 @@ Claude Code, the Unity CLI and Unity's plugin for Claude Code are installed and 
 
 ## For the project owner
 
-Run **Tools > Unity Agent > Project Setup** once per project and commit what it creates. See [the owner guide](Documentation~/OWNER-GUIDE.md) for the Claude account, key distribution and releases, and [the session store format](Documentation~/SESSION-STORE.md) for sharing history with other tools.
+There's nothing to set up: the Unity Pipeline package comes along as a dependency, and on first load the package creates `CLAUDE.md` and `.claude/settings.json` if the project doesn't already have them (existing files are never changed). Commit those. See [the owner guide](Documentation~/OWNER-GUIDE.md) for the Claude account, key distribution and releases, and [the session store format](Documentation~/SESSION-STORE.md) for sharing history with other tools.
 
 ## License
 

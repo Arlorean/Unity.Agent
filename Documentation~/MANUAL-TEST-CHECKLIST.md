@@ -1,12 +1,12 @@
 # Manual test checklist
 
-Run on a **clean Windows VM or spare laptop** with only **Unity 6.6** and **Git for Windows** installed. Use a test project that has the package in its manifest and has had Project Setup run and committed.
+Run on a **clean Windows VM or spare laptop** with only **Unity 6.6** and **Git for Windows** installed. Use a new or existing test project and add the package to its manifest (nothing else).
 
 Record the date, machine, Windows version, Unity version, and the versions of Claude Code and the Unity CLI that got installed (Tools > Unity Agent > Diagnostics > Run checks).
 
 | # | Test | Expected | Result / notes |
 |---|---|---|---|
-| 1 | Pull the project and open it in Unity. | The package installs; **no errors or warnings** in the Console on load. | |
+| 1 | Add the package and open the project in Unity. | The package installs; **no errors or warnings** in the Console. Without any action: `com.unity.pipeline` is installed with it (dependency), `CLAUDE.md` and `.claude/settings.json` exist (existing ones untouched), the Claude button is in the toolbar's right-hand group, and the window shows no setup message and only the chat. | |
 | 2 | Wait ~2 minutes; open Tools > Unity Agent > Diagnostics. | Claude Code, the Unity CLI and the Unity plugin install **silently in the background**: no console windows or pop-ups. Antivirus doesn't quarantine anything. **Note which antivirus was running and what it did.** | |
 | 3 | In Diagnostics, check the "unity-auth" step (or run `unity auth status`). | **Does it show signed in through the Unity Hub?** If not, record that the one-time "Sign in to Unity" step is needed on fresh machines. | |
 | 4 | Ask any question. Then open `Library/AIAssistant/runs/<latest>/err.log` and `out.jsonl`. | The run doesn't stall. **Did a `-p` run ask to approve `ANTHROPIC_API_KEY`, or show a workspace-trust prompt?** (Expected: no; `init.apiKeySource` is `ANTHROPIC_API_KEY`.) If yes, switch to the `apiKeyHelper` approach (a helper that reads the Credential Manager entry) and re-test. | |

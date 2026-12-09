@@ -20,30 +20,32 @@ This is for the person who looks after the tool (the "owner"). Teammates only ev
 In the project's `Packages/manifest.json`, add to `dependencies`:
 
 ```json
-"com.arlorean.unity-agent": "https://github.com/Arlorean/Unity.Agent.git#v0.2.0"
+"com.arlorean.unity-agent": "https://github.com/Arlorean/Unity.Agent.git#v0.2.1"
 ```
 
-Always **pin to a tag** (`#v0.2.0`). Without a tag, everyone gets whatever is on the default branch when their Unity resolves packages.
+Always **pin to a tag** (`#v0.2.1`). Without a tag, everyone gets whatever is on the default branch when their Unity resolves packages.
 
-## 4. Per-project setup (once per project)
+## 4. Project setup is automatic
 
-1. Open the project in Unity 6.6 on Windows. Wait a minute while the AI tools set themselves up in the background (Tools > Unity Agent > Diagnostics shows progress).
-2. Run **Tools > Unity Agent > Project Setup** and press each **Fix** button:
-   - **Unity Pipeline package**: runs `unity pipeline install`. It needs the Unity CLI and a Unity sign-in; the window offers "Sign in to Unity" if needed.
-   - **.claude/settings.json**: copied from the template. If the file already exists it is never overwritten; the window lists the missing entries for you to add by hand.
-   - **CLAUDE.md**: copied from a starter and opened. **Fill it in**: game overview, folder layout, naming, how your key components are wired, the lighting budget, and things never to change. This is what makes answers specific to your game.
-   - **.gitignore**: checks `Library/` is ignored (the assistant keeps logs and transcripts there).
-3. **Commit** `.claude/settings.json`, `CLAUDE.md`, `Packages/manifest.json` and `Packages/packages-lock.json`.
-4. Optional: **Edit > Project Settings > Unity Agent** sets a model override, the maximum turns per question, whether **Do it** mode is offered at all, and whether the window shows the cost of the last answer. Commit `ProjectSettings/UnityAgent.json`.
+Adding the package is all there is to do. Package Manager installs the **Unity Pipeline** package with it (a dependency; it lets the assistant work with the live Editor through the Unity CLI). The first time Unity loads it in a project, it quietly:
 
-Note: Claude Code ignores a project's own `.claude/settings.json` *allow* rules in headless runs, so the package passes its permissions on the command line itself. The committed settings file mainly helps anyone who also uses Claude Code interactively in the project.
+- creates **`CLAUDE.md`** describing the project (Unity version, render pipeline, build target, scenes, top-level folders, how to answer), unless the project already has one;
+- creates **`.claude/settings.json`** (Unity plugin and safety rules for anyone who also uses Claude Code in the project), unless the project already has one.
+
+An existing `CLAUDE.md` or `.claude/settings.json` is never changed, replaced or removed. If something can't be done (for example offline), it's retried the next time Unity starts; **Tools > Unity Agent > Diagnostics** lists what happened.
+
+Afterwards, **commit** `CLAUDE.md`, `.claude/settings.json`, `Packages/manifest.json` and `Packages/packages-lock.json`, so teammates get the same. Adding to `CLAUDE.md` (how your key components are wired, naming rules, lighting budget, things never to change) makes answers more specific to your game.
+
+Optional: **Edit > Project Settings > Unity Agent** sets the maximum steps per question, whether **Do it** mode is offered at all, and the monthly AI budget for the budget bar. Commit `ProjectSettings/UnityAgent.json`.
+
+Note: Claude Code ignores a project's own `.claude/settings.json` *allow* rules in headless runs, so the package passes its permissions on the command line itself.
 
 ## 5. Per-machine first run
 
 On each teammate's machine (you can do this for them):
 
 1. Pull the project and open it in Unity. Claude Code, the Unity CLI and Unity's plugin for Claude Code install themselves silently in the background. Nothing pops up.
-2. The Claude button appears on the main toolbar the first time the package loads (Unity hides custom toolbar buttons by default, so the package turns it on once). To hide or show it later, right-click the main toolbar and tick **Unity Agent/Open Assistant**. The menu item **Tools > Unity Agent > Open** always works too.
+2. The Claude button appears in the right-hand group of the main toolbar the first time the package loads in a project (Unity hides custom toolbar buttons by default, so the package turns it on once per project). To hide or show it later, right-click the main toolbar and tick **Unity Agent/Open Assistant**. The menu item **Tools > Unity Agent > Open** always works too.
 3. Open the assistant. The first time it asks for the AI key:
    - **Paste key**: paste it into the masked field and press **Save key**, or
    - **Import key file…**: choose the `.aikey` file and type the passphrase.

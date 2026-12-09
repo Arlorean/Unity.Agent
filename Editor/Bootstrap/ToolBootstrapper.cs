@@ -30,7 +30,6 @@ namespace UnityAgent
         static readonly UnityCliStep s_UnityCli = new UnityCliStep();
         static readonly UnityCliAuthStep s_Auth = new UnityCliAuthStep(() => s_UnityCliExe);
         static readonly UnityPluginStep s_Plugin = new UnityPluginStep(() => s_ClaudeExe);
-        static readonly ProjectCheckStep s_Project = new ProjectCheckStep();
 
         /// <summary>Verified claude.exe, or null until setup finds one.</summary>
         public static string ClaudeExe => s_ClaudeExe;
@@ -47,7 +46,6 @@ namespace UnityAgent
                 yield return s_UnityCli;
                 yield return s_Auth;
                 yield return s_Plugin;
-                yield return s_Project;
             }
         }
 
@@ -113,8 +111,6 @@ namespace UnityAgent
 
                     // Without Claude Code this step fails fast with a clear reason rather than staying "not checked".
                     await s_Plugin.RunAsync(ct).ConfigureAwait(false);
-
-                    await s_Project.RunAsync(ct).ConfigureAwait(false);
                     AssistantLog.Info("Setup finished");
                     if (!ct.IsCancellationRequested) MainThreadDispatcher.Post(() => SessionState.SetBool(DoneKey, true));
                 }

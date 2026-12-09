@@ -33,16 +33,12 @@ namespace UnityAgent.Tests
             var missing = JsonDiff.Missing(template, existing);
             CollectionAssert.AreEquivalent(new[] { "a.c = 2", "deny needs \"y\"", "new = true" }, missing);
             Assert.IsEmpty(JsonDiff.Missing(template, template));
+
+            JsonDiff.MergeInto(template, existing);
+            Assert.IsEmpty(JsonDiff.Missing(template, existing));
+            Assert.AreEqual(5.0, Json.Num(Json.Obj(existing, "a"), "b"), "existing values are kept");
         }
 
-        [Test]
-        public void Gitignore_LibraryDetection()
-        {
-            Assert.IsTrue(ProjectSetupWindow.GitignoreCoversLibrary(new[] { "/[Ll]ibrary/" }));
-            Assert.IsTrue(ProjectSetupWindow.GitignoreCoversLibrary(new[] { "Library/" }));
-            Assert.IsTrue(ProjectSetupWindow.GitignoreCoversLibrary(new[] { "MyGame/[Ll]ibrary/" }));
-            Assert.IsFalse(ProjectSetupWindow.GitignoreCoversLibrary(new[] { "# Library/", "Temp/" }));
-        }
 
         [Test]
         public void KeyFile_RefusesInsideProject()

@@ -96,7 +96,7 @@ Sources: https://docs.unity.com/en-us/unity-cli/use-unity-cli · https://docs.un
 
 Sources: https://docs.unity.com/en-us/unity-cli/unity-pipeline/unity-pipeline-package · https://docs.unity3d.com/Packages/com.unity.pipeline@1.0/index.html
 
-✅ `com.unity.pipeline` (1.0.1): a local HTTP API the Unity CLI uses to control the running Editor (`unity command`). Minimum **Unity 6.0**; 6000.5.0–6000.5.2 unsupported. Installed with `unity pipeline install`. Not a dependency of this package (as planned).
+✅ `com.unity.pipeline` (1.0.1): a local HTTP API the Unity CLI uses to control the running Editor (`unity command`). Minimum **Unity 6.0**; 6000.5.0–6000.5.2 unsupported. Available from Unity's public registry (packages.unity.com). ⚠️ Since 0.2.1 it is a **dependency of this package** (changed from the plan at the owner's request, so installing the package needs no setup step); `unity pipeline install` is no longer used.
 
 ## 8. Unity 6.6 main toolbar API
 

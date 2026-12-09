@@ -42,7 +42,6 @@ namespace UnityAgent
             bool failed = false;
             foreach (var s in BootstrapState.Steps)
             {
-                if (s.id == ProjectCheckStep.StepId) continue; // owner-only, shown as a banner instead
                 string icon, text = s.friendlyName;
                 switch (s.status)
                 {

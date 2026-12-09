@@ -245,13 +245,20 @@ namespace UnityAgent
 
         // ---------------- session list shown/hidden ----------------
 
-        const string SessionListShownKey = "UnityAgent.SessionListShown";
         TwoPaneSplitView m_Split;
 
-        /// <summary>Remembered across Unity runs; the first time, only the chat is shown.</summary>
+        /// <summary>Per project, so a new install always starts with just the chat.</summary>
+        static string SessionListShownKey => "UnityAgent.SessionListShown." + AssistantPaths.ProjectRoot.ToLowerInvariant();
+
+        /// <summary>Remembered across Unity runs for each project; the first time, only the chat is shown.</summary>
         static bool SessionListShown
         {
-            get => EditorPrefs.GetBool(SessionListShownKey, false);
+            get
+            {
+                // The setting used to be shared by every project on the computer; drop the old shared value.
+                if (EditorPrefs.HasKey("UnityAgent.SessionListShown")) EditorPrefs.DeleteKey("UnityAgent.SessionListShown");
+                return EditorPrefs.GetBool(SessionListShownKey, false);
+            }
             set => EditorPrefs.SetBool(SessionListShownKey, value);
         }
 
@@ -307,7 +314,7 @@ namespace UnityAgent
 
         void RefreshBanners(View view)
         {
-            var sig = view + "|" + BootstrapState.NeedsUnitySignIn + (ToolBootstrapper.UnityCliExe != null) + BootstrapState.AnyFailed + BootstrapState.ProjectNeedsSetup;
+            var sig = view + "|" + BootstrapState.NeedsUnitySignIn + (ToolBootstrapper.UnityCliExe != null) + BootstrapState.AnyFailed;
             if (sig == m_BannerSignature) return;
             m_BannerSignature = sig;
             m_Banners.Clear();
@@ -323,12 +330,6 @@ namespace UnityAgent
             {
                 var b = Banner("Some AI tools couldn't be set up on this computer. Please tell " + AssistantPaths.SupportContact + ".");
                 b.Add(new Button(() => EditorGUIUtility.systemCopyBuffer = BootstrapState.DetailsText()) { text = "Copy details" });
-                m_Banners.Add(b);
-            }
-            if (BootstrapState.ProjectNeedsSetup)
-            {
-                var b = Banner("Project not set up yet: run " + AssistantPaths.MenuRoot + "Project Setup");
-                b.AddToClassList("ua-banner-owner");
                 m_Banners.Add(b);
             }
         }

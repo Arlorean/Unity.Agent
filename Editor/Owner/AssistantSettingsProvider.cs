@@ -59,7 +59,6 @@ namespace UnityAgent
 
             var buttons = new VisualElement();
             buttons.AddToClassList("ua-settings-buttons");
-            buttons.Add(new Button(ProjectSetupWindow.Open) { text = "Project Setup…", tooltip = "One-time setup for this project" });
             buttons.Add(new Button(DiagnosticsWindow.Open) { text = "Diagnostics…", tooltip = "Setup status, versions and logs" });
             buttons.Add(new Button(KeyFileCreatorWindow.Open) { text = "Create Encrypted Key File…", tooltip = "Make an .aikey file to send the AI key to a teammate" });
             buttons.Add(new Button(() => SettingsService.OpenUserPreferences(AgentPreferencesProvider.Path)) { text = "Preferences…", tooltip = "Your default model and effort, colours and figures" });

@@ -8,17 +8,19 @@ using UnityEngine;
 namespace UnityAgent
 {
     /// <summary>
-    /// Main toolbar button with just the Claude icon, next to the Play controls (Unity 6.3+ MainToolbarElement API).
-    /// Unity hides custom toolbar elements by default, so the first time the package loads on a machine it turns
+    /// Main toolbar button with just the Claude icon, in the right-hand group of tools (Unity 6.3+ MainToolbarElement API).
+    /// Unity hides custom toolbar elements by default, so the first time the package loads in a project it turns
     /// the button on. After that the user's choice (right-click the toolbar, "Unity Agent/Open Assistant") is kept.
     /// </summary>
     [InitializeOnLoad]
     static class AssistantToolbarButton
     {
         const string ElementPath = AssistantPaths.DisplayName + "/Open Assistant";
-        const string ShownOnceKey = "UnityAgent.ToolbarButtonShownOnce";
+        // Unity keeps toolbar visibility with the project's user settings, so the "turned on once" marker lives there
+        // too: a new project (or one recreated in the same folder) gets the button, and a user's later choice is kept.
+        static string ShownOnceMarker => System.IO.Path.Combine(AssistantPaths.ProjectRoot, "UserSettings", "UnityAgent.ToolbarButtonShown");
 
-        [MainToolbarElement(ElementPath, defaultDockPosition = MainToolbarDockPosition.Middle, defaultDockIndex = 200)]
+        [MainToolbarElement(ElementPath, defaultDockPosition = MainToolbarDockPosition.Right, defaultDockIndex = 200)]
         public static MainToolbarElement CreateButton()
         {
             var icon = ClaudeIcon.Get(32);
@@ -30,7 +32,7 @@ namespace UnityAgent
 
         static AssistantToolbarButton()
         {
-            if (Application.isBatchMode || EditorPrefs.GetBool(ShownOnceKey, false)) return;
+            if (Application.isBatchMode || System.IO.File.Exists(ShownOnceMarker)) return;
             int attempts = 0;
             EditorApplication.CallbackFunction tryShow = null;
             tryShow = () =>
@@ -57,7 +59,8 @@ namespace UnityAgent
                 {
                     if (o.id != ElementPath) continue;
                     o.displayed = true;
-                    EditorPrefs.SetBool(ShownOnceKey, true);
+                    System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(ShownOnceMarker));
+                    System.IO.File.WriteAllText(ShownOnceMarker, "The Unity Agent toolbar button was turned on once; your own choice is kept from now on." + System.Environment.NewLine);
                     AssistantLog.Info("Turned on the Unity Agent toolbar button.");
                     return true;
                 }

@@ -4,6 +4,17 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.1] - 2026-12-09
+
+### Changed
+- Project setup is automatic: the Unity Pipeline package (`com.unity.pipeline`) is now a package dependency,
+  and on first load `CLAUDE.md` (generated from the project) and `.claude/settings.json` are created when
+  missing. Existing files are never changed.
+  The Project Setup window and the "Project not set up" message are gone.
+- The toolbar button is turned on once per project (it didn't appear in a second project) and sits in the
+  right-hand group of tools.
+- The session list starts hidden in every new project; shown/hidden is remembered per project.
+
 ## [0.2.0] - 2026-12-09
 
 ### Added
