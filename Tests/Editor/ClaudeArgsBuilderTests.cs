@@ -103,10 +103,19 @@ namespace UnityAgent.Tests
         }
 
         [Test]
-        public void Prompt_PutsContextFirst()
+        public void Prompt_ModeLineThenContextThenQuestion()
         {
             var req = new ClaudeRunRequest { UserText = "Select the wall material", Context = "[Editor context]\nX\n[/Editor context]" };
-            Assert.AreEqual("[Editor context]\nX\n[/Editor context]\n\nSelect the wall material", req.BuildPrompt());
+            Assert.AreEqual(SelectionContext.ModeLine(AssistantMode.Ask) + "\n\n[Editor context]\nX\n[/Editor context]\n\nSelect the wall material", req.BuildPrompt());
+        }
+
+        [Test]
+        public void Effort_IsPassedOnlyWhenValid()
+        {
+            var args = ClaudeArgsBuilder.Build(new ClaudeRunRequest { Effort = "high" }, null, null);
+            Assert.AreEqual("high", ValueAfter(args, "--effort"));
+            CollectionAssert.DoesNotContain(ClaudeArgsBuilder.Build(new ClaudeRunRequest { Effort = "turbo" }, null, null), "--effort");
+            CollectionAssert.DoesNotContain(ClaudeArgsBuilder.Build(new ClaudeRunRequest(), null, null), "--effort");
         }
     }
 }

@@ -45,6 +45,12 @@ namespace UnityAgent.Tests
             Assert.AreEqual("success", result.Subtype);
             Assert.AreEqual("a9c41c0c-0723-4ac5-9cbf-81f35f5cc6bb", result.SessionId);
             Assert.IsTrue(result.CostUsd.HasValue && result.CostUsd.Value > 0);
+            Assert.AreEqual(4, result.InputTokens);
+            Assert.AreEqual(131, result.OutputTokens);
+            Assert.AreEqual(54081, result.CacheReadTokens);
+            Assert.AreEqual(19595, result.CacheCreationTokens);
+            Assert.AreEqual(2276, result.ApiMs);
+            Assert.AreEqual(2, result.NumTurns);
             Assert.IsInstanceOf<ResultEvent>(events.Last());
         }
 

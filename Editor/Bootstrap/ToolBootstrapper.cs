@@ -125,7 +125,7 @@ namespace UnityAgent
                 finally
                 {
                     Interlocked.Exchange(ref s_Running, 0);
-                    MainThreadDispatcher.Post(AssistantSession.RaiseChanged);
+                    MainThreadDispatcher.Post(SessionCatalog.RaiseChanged);
                 }
             });
 #endif

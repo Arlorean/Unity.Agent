@@ -204,7 +204,7 @@ namespace UnityAgent
             }
             AssistantLog.Info("API key saved to Windows Credential Manager.");
             SetBusy(false, result.Outcome == KeyCheck.NoCredit ? result.Message : "Key saved.");
-            AssistantSession.OnKeySaved();
+            SessionRunner.OnKeySaved();
             Completed?.Invoke();
         }
     }

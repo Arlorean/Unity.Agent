@@ -33,10 +33,7 @@ namespace UnityAgent
         }
 
         public static string DataRoot => Path.Combine(ProjectRoot, "Library", "AIAssistant");
-        public static string RunsDir => Path.Combine(DataRoot, "runs");
         public static string LogsDir => Path.Combine(DataRoot, "logs");
-        public static string ActiveRunFile => Path.Combine(DataRoot, "active-run.json");
-        public static string ConversationFile => Path.Combine(DataRoot, "conversation.json");
 
         public static string UserProfile => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         public static string LocalAppData => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);

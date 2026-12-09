@@ -42,7 +42,7 @@ namespace UnityAgent
                     s.offerDoItMode = doIt;
                     s.showDiagnostics = diag;
                     s.Save();
-                    AssistantSession.RaiseChanged();
+                    SessionCatalog.RaiseChanged();
                 }
 
                 EditorGUILayout.Space();

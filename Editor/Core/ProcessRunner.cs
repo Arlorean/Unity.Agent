@@ -45,12 +45,13 @@ namespace UnityAgent
             IDictionary<string, string> env = null,
             string workingDir = null,
             TimeSpan? timeout = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string stdin = null)
         {
-            return Task.Run(() => Run(file, args, env, workingDir, timeout ?? DefaultTimeout, cancellationToken));
+            return Task.Run(() => Run(file, args, env, workingDir, timeout ?? DefaultTimeout, cancellationToken, stdin));
         }
 
-        static ProcessResult Run(string file, string args, IDictionary<string, string> env, string workingDir, TimeSpan timeout, CancellationToken ct)
+        static ProcessResult Run(string file, string args, IDictionary<string, string> env, string workingDir, TimeSpan timeout, CancellationToken ct, string stdin)
         {
             var result = new ProcessResult();
             var psi = CreateHiddenStartInfo(file, args, workingDir ?? AssistantPaths.ProjectRoot, env);
@@ -84,7 +85,17 @@ namespace UnityAgent
                     return result;
                 }
 
-                try { p.StandardInput.Close(); } catch { /* ignore */ }
+                try
+                {
+                    if (!string.IsNullOrEmpty(stdin))
+                    {
+                        var bytes = new UTF8Encoding(false).GetBytes(stdin);
+                        p.StandardInput.BaseStream.Write(bytes, 0, bytes.Length);
+                        p.StandardInput.BaseStream.Flush();
+                    }
+                    p.StandardInput.Close();
+                }
+                catch { /* the process may not read stdin */ }
                 p.BeginOutputReadLine();
                 p.BeginErrorReadLine();
 

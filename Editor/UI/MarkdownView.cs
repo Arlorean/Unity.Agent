@@ -1,0 +1,336 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UIElements;
+using UnityEngine.UIElements.Experimental;
+
+namespace UnityAgent
+{
+    /// <summary>
+    /// Renders Markdown (headings, lists, tables, code, quotes, links) with clickable links to
+    /// assets, scene objects and components, and Do it action buttons. Hovering a link highlights
+    /// the thing it points at; clicking selects it.
+    /// </summary>
+    public class MarkdownView : VisualElement
+    {
+        public const int MaxChips = 10;
+
+        readonly List<MdLink> m_Links = new List<MdLink>();
+        readonly Action<MdLink> m_OnDoIt;
+        readonly Markdown.Style m_Style;
+        readonly string m_Highlight;
+        readonly int m_CurrentMatch;
+        int m_MatchCounter;
+
+        /// <summary>Number of search matches rendered (for stepping through them).</summary>
+        public int MatchCount => m_MatchCounter;
+
+        /// <param name="onDoIt">Called when a Do it action is pressed (null hides Do it buttons).</param>
+        /// <param name="highlight">Search term to mark, or null.</param>
+        /// <param name="currentMatch">Index of the match to mark strongly, or -1.</param>
+        public MarkdownView(string markdown, Action<MdLink> onDoIt, string highlight = null, int currentMatch = -1)
+        {
+            m_OnDoIt = onDoIt;
+            m_Highlight = string.IsNullOrEmpty(highlight) ? null : highlight;
+            m_CurrentMatch = currentMatch;
+            m_Style = new Markdown.Style();
+            if (!EditorGUIUtility.isProSkin)
+            {
+                m_Style.LinkColor = "#0B5CAD";
+                m_Style.DoItColor = "#B05A00";
+                m_Style.CodeColor = "#8A4B00";
+            }
+            AddToClassList("ua-markdown");
+            foreach (var block in Markdown.Parse(markdown)) Add(Build(block));
+            AddButtons();
+        }
+
+        VisualElement Build(MdBlock b)
+        {
+            switch (b.Kind)
+            {
+                case MdBlockKind.Heading:
+                {
+                    var l = Text(b.Text, "ua-md-heading");
+                    l.AddToClassList("ua-md-h" + Mathf.Clamp(b.Level, 1, 3));
+                    return l;
+                }
+                case MdBlockKind.ListItem:
+                {
+                    var row = new VisualElement();
+                    row.AddToClassList("ua-md-list-item");
+                    row.style.marginLeft = Mathf.Min(b.Level, 6) * 14;
+                    var marker = new Label(b.Marker);
+                    marker.AddToClassList("ua-md-list-marker");
+                    row.Add(marker);
+                    var text = Text(b.Text, "ua-md-list-text");
+                    row.Add(text);
+                    return row;
+                }
+                case MdBlockKind.Code:
+                {
+                    // Code is shown as-is; only search matches are marked.
+                    var code = new Label(Markdown.EscapeAndMark(b.Text, m_Style, m_Highlight, ref m_MatchCounter, m_CurrentMatch)) { enableRichText = true };
+                    code.AddToClassList("ua-md-code");
+                    code.selection.isSelectable = true;
+                    return code;
+                }
+                case MdBlockKind.Quote:
+                    return Text(b.Text, "ua-md-quote");
+                case MdBlockKind.Rule:
+                {
+                    var hr = new VisualElement();
+                    hr.AddToClassList("ua-md-rule");
+                    return hr;
+                }
+                case MdBlockKind.Table:
+                    return BuildTable(b);
+                default:
+                    return Text(b.Text, "ua-md-paragraph");
+            }
+        }
+
+        VisualElement BuildTable(MdBlock b)
+        {
+            var table = new VisualElement();
+            table.AddToClassList("ua-md-table");
+            int cols = b.Rows[0].Count;
+            // Column weights from content length, so narrow columns stay narrow.
+            var weights = new float[cols];
+            for (int c = 0; c < cols; c++)
+                weights[c] = Mathf.Clamp(b.Rows.Max(r => Markdown.PlainText(r[c]).Trim().Length), 4, 40);
+            for (int r = 0; r < b.Rows.Count; r++)
+            {
+                var row = new VisualElement();
+                row.AddToClassList("ua-md-tr");
+                if (r == 0) row.AddToClassList("ua-md-th");
+                else if (r % 2 == 0) row.AddToClassList("ua-md-tr-alt");
+                for (int c = 0; c < cols; c++)
+                {
+                    var cell = Text(b.Rows[r][c], "ua-md-td");
+                    cell.style.flexGrow = weights[c];
+                    cell.style.flexBasis = 0;
+                    row.Add(cell);
+                }
+                table.Add(row);
+            }
+            return table;
+        }
+
+        Label Text(string inline, string cls)
+        {
+            var rich = Markdown.ToRichText(inline, m_Links, m_Style, m_Highlight, ref m_MatchCounter, m_CurrentMatch);
+            var label = new Label(rich) { enableRichText = true };
+            label.AddToClassList(cls);
+            label.RegisterCallback<PointerUpLinkTagEvent>(e => Click(e.linkID));
+            label.RegisterCallback<PointerOverLinkTagEvent>(e => Hover(e.linkID));
+            label.RegisterCallback<PointerOutLinkTagEvent>(_ => EditorLinks.Unhover());
+            return label;
+        }
+
+        MdLink LinkFor(string id) => int.TryParse(id, out var i) && i >= 0 && i < m_Links.Count ? m_Links[i] : null;
+
+        void Click(string id)
+        {
+            var link = LinkFor(id);
+            if (link == null) return;
+            if (link.Kind == LinkKind.DoIt) m_OnDoIt?.Invoke(link);
+            else EditorLinks.Open(link);
+        }
+
+        void Hover(string id)
+        {
+            var link = LinkFor(id);
+            if (link != null && link.Kind != LinkKind.DoIt) EditorLinks.Hover(link);
+        }
+
+        /// <summary>Buttons for everything the reply links to, and its Do it actions.</summary>
+        void AddButtons()
+        {
+            var refs = m_Links.Where(l => l.Kind == LinkKind.Asset || l.Kind == LinkKind.GameObject || l.Kind == LinkKind.Component).Take(MaxChips).ToList();
+            if (refs.Count > 0)
+            {
+                var row = new VisualElement();
+                row.AddToClassList("ua-chips");
+                foreach (var link in refs) row.Add(MakeChip(link));
+                Add(row);
+            }
+            var actions = m_Links.Where(l => l.Kind == LinkKind.DoIt).ToList();
+            if (actions.Count > 0 && m_OnDoIt != null)
+            {
+                var row = new VisualElement();
+                row.AddToClassList("ua-doit-actions");
+                foreach (var link in actions)
+                {
+                    var l = link;
+                    var b = new Button(() => m_OnDoIt(l)) { text = "⚡ Do it: " + l.Label, tooltip = "Lets the assistant change your project:\n" + l.Target };
+                    b.AddToClassList("ua-doit-button");
+                    row.Add(b);
+                }
+                Add(row);
+            }
+        }
+
+        public static Button MakeChip(MdLink link)
+        {
+            var b = new Button(() => EditorLinks.Open(link)) { text = EditorLinks.ShortName(link), tooltip = EditorLinks.Describe(link) };
+            b.AddToClassList("ua-chip");
+            b.AddToClassList("ua-chip-" + link.Kind.ToString().ToLowerInvariant());
+            b.RegisterCallback<PointerEnterEvent>(_ => EditorLinks.Hover(link));
+            b.RegisterCallback<PointerLeaveEvent>(_ => EditorLinks.Unhover());
+            return b;
+        }
+    }
+
+    /// <summary>Finds, highlights and selects the assets and scene objects that replies link to.</summary>
+    [InitializeOnLoad]
+    public static class EditorLinks
+    {
+        static GameObject s_Hovered;
+
+        static EditorLinks()
+        {
+            SceneView.duringSceneGui += DrawHover;
+        }
+
+        public static string ShortName(MdLink link)
+        {
+            var name = link.Target.TrimEnd('/');
+            int slash = name.LastIndexOf('/');
+            if (slash >= 0) name = name.Substring(slash + 1);
+            if (link.Kind == LinkKind.Component && !string.IsNullOrEmpty(link.Component)) name += " › " + link.Component;
+            return name;
+        }
+
+        public static string Describe(MdLink link)
+        {
+            switch (link.Kind)
+            {
+                case LinkKind.Asset: return "Asset: " + link.Target;
+                case LinkKind.GameObject: return "Object: " + link.Target;
+                case LinkKind.Component: return link.Component + " on " + link.Target;
+                case LinkKind.Web: return link.Target;
+                default: return link.Label;
+            }
+        }
+
+        public static UnityEngine.Object Resolve(MdLink link)
+        {
+            switch (link.Kind)
+            {
+                case LinkKind.Asset:
+                    return AssetDatabase.LoadMainAssetAtPath(link.Target.TrimEnd('/'));
+                case LinkKind.GameObject:
+                    return FindGameObject(link.Target);
+                case LinkKind.Component:
+                {
+                    var go = FindGameObject(link.Target);
+                    if (go == null) return null;
+                    if (!string.IsNullOrEmpty(link.Component))
+                        foreach (var c in go.GetComponents<Component>())
+                            if (c != null && c.GetType().Name == link.Component) return c;
+                    return go;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>Selects (and pings) the target. Web links open in the browser.</summary>
+        public static bool Open(MdLink link)
+        {
+            if (link.Kind == LinkKind.Web) { Application.OpenURL(link.Target); return true; }
+            var obj = Resolve(link);
+            if (obj == null)
+            {
+                AssistantLog.Info("Link target not found: " + Describe(link));
+                return false;
+            }
+            var go = obj as GameObject ?? (obj as Component)?.gameObject;
+            if (go != null && !EditorUtility.IsPersistent(go)) Selection.activeGameObject = go;
+            else Selection.activeObject = obj;
+            EditorGUIUtility.PingObject(go != null ? (UnityEngine.Object)go : obj);
+            return true;
+        }
+
+        /// <summary>Highlights without selecting: pings it in the Hierarchy/Project window and outlines it in the Scene view.</summary>
+        public static void Hover(MdLink link)
+        {
+            var obj = Resolve(link);
+            if (obj == null) return;
+            var go = obj as GameObject ?? (obj as Component)?.gameObject;
+            EditorGUIUtility.PingObject(go != null ? (UnityEngine.Object)go : obj);
+            s_Hovered = go != null && !EditorUtility.IsPersistent(go) ? go : null;
+            SceneView.RepaintAll();
+        }
+
+        public static void Unhover()
+        {
+            if (s_Hovered == null) return;
+            s_Hovered = null;
+            SceneView.RepaintAll();
+        }
+
+        static void DrawHover(SceneView view)
+        {
+            if (s_Hovered == null) return;
+            var renderers = s_Hovered.GetComponentsInChildren<Renderer>();
+            Bounds bounds;
+            if (renderers.Length > 0)
+            {
+                bounds = renderers[0].bounds;
+                foreach (var r in renderers) bounds.Encapsulate(r.bounds);
+            }
+            else bounds = new Bounds(s_Hovered.transform.position, Vector3.one * 0.5f);
+            var old = Handles.color;
+            Handles.color = new Color(1f, 0.62f, 0.1f, 1f);
+            Handles.DrawWireCube(bounds.center, bounds.size);
+            Handles.color = new Color(1f, 0.62f, 0.1f, 0.35f);
+            Handles.DrawWireCube(bounds.center, bounds.size * 1.02f);
+            Handles.color = old;
+            Handles.Label(bounds.center + Vector3.up * (bounds.extents.y + 0.2f), s_Hovered.name, EditorStyles.whiteBoldLabel);
+        }
+
+        public static GameObject FindGameObject(string hierarchyPath)
+        {
+            var trimmed = (hierarchyPath ?? "").Trim('/');
+            if (trimmed.Length == 0) return null;
+            var parts = trimmed.Split(new[] { '/' }, 2);
+            for (int i = 0; i < SceneManager.sceneCount; i++)
+            {
+                var scene = SceneManager.GetSceneAt(i);
+                if (!scene.isLoaded) continue;
+                if (parts.Length == 2 && parts[0] == scene.name)
+                {
+                    var found = FindInScene(scene, parts[1]);
+                    if (found != null) return found;
+                }
+                var direct = FindInScene(scene, trimmed);
+                if (direct != null) return direct;
+            }
+            // Prefab being edited.
+            var stage = UnityEditor.SceneManagement.PrefabStageUtility.GetCurrentPrefabStage();
+            if (stage != null)
+            {
+                var root = stage.prefabContentsRoot;
+                if (root.name == parts[0]) return parts.Length == 1 ? root : root.transform.Find(parts[1])?.gameObject;
+            }
+            return null;
+        }
+
+        static GameObject FindInScene(Scene scene, string path)
+        {
+            var split = path.Split(new[] { '/' }, 2);
+            foreach (var root in scene.GetRootGameObjects())
+            {
+                if (root.name != split[0]) continue;
+                if (split.Length == 1) return root;
+                var child = root.transform.Find(split[1]);
+                if (child != null) return child.gameObject;
+            }
+            return null;
+        }
+    }
+}

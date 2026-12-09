@@ -18,13 +18,18 @@ namespace UnityAgent
         /// <summary>Editor context header (see <see cref="SelectionContext"/>).</summary>
         public string Context;
         public string Model;
+        /// <summary>low, medium, high, xhigh, max, or empty for the default.</summary>
+        public string Effort;
         public int MaxTurns;
 
-        /// <summary>The full text written to prompt.txt and piped to Claude on stdin.</summary>
+        /// <summary>The text written to prompt.txt and piped to Claude on stdin: mode line, selection (if any), question.</summary>
         public string BuildPrompt()
         {
-            if (string.IsNullOrEmpty(Context)) return UserText ?? string.Empty;
-            return Context + "\n\n" + (UserText ?? string.Empty);
+            var sb = new System.Text.StringBuilder();
+            sb.Append(SelectionContext.ModeLine(Mode)).Append("\n\n");
+            if (!string.IsNullOrEmpty(Context)) sb.Append(Context).Append("\n\n");
+            sb.Append(UserText ?? string.Empty);
+            return sb.ToString();
         }
     }
 }

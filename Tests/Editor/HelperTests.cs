@@ -53,23 +53,6 @@ namespace UnityAgent.Tests
         }
 
         [Test]
-        public void MessageView_FindsAssetAndHierarchyPaths()
-        {
-            var md = "Selected Assets/Materials/Wall_Brick.mat. The door is `Level01/Building_A/Door_03` and see `Assets/Prefabs/Door.prefab`; code `a.b/c` and `http://x/y` are ignored.";
-            var paths = MessageView.FindPaths(md);
-            CollectionAssert.AreEqual(new List<string> { "Assets/Materials/Wall_Brick.mat", "Assets/Prefabs/Door.prefab", "Level01/Building_A/Door_03" }, paths);
-        }
-
-        [Test]
-        public void MessageView_EscapesRichTextFromModel()
-        {
-            var rich = MessageView.ToRichText("**bold** <color=red>x</color> `code`");
-            StringAssert.Contains("<b>bold</b>", rich);
-            StringAssert.DoesNotContain("<color=red>", rich);
-            StringAssert.Contains("code</color>", rich);
-        }
-
-        [Test]
         public void Redact_HidesKeys()
         {
             var s = AssistantLog.Redact("key sk-ant-api03-AbC_d-123 end");

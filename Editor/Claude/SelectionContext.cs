@@ -7,8 +7,9 @@ using UnityEngine;
 namespace UnityAgent
 {
     /// <summary>
-    /// Short "[Editor context]" header prepended to every prompt: active scene, selection,
-    /// play mode and the assistant mode rules. Capped at about 20 objects and 2 KB.
+    /// The "[Editor context]" block sent with a question when something is selected: active scene,
+    /// selection (with hierarchy paths) and play mode. Nothing is sent when nothing is selected.
+    /// Capped at about 20 objects and 2 KB. The mode rule is a separate one-line header sent every time.
     /// </summary>
     public static class SelectionContext
     {
@@ -38,15 +39,34 @@ namespace UnityAgent
         public const string AskRule =
             "Mode: Ask. Look, explain, and select, ping, frame or open things in the Editor. " +
             "Do not modify scenes, prefabs, assets, settings or scripts in this mode; if a change is needed, " +
-            "explain the steps and say that switching to \"Do it\" mode lets you make it.";
+            "explain the steps and offer the change as a Do it action link.";
 
         public const string DoItRule =
             "Mode: Do it. You may change files, scenes and assets to do what was asked. Keep changes small, " +
             "say exactly what you changed, and remind the user they can undo with Ctrl+Z or ask " +
             AssistantPaths.SupportContact + " to revert it in git.";
 
-        /// <summary>Must be called on the main thread.</summary>
+        /// <summary>One-line mode header sent with every message (the mode can change between messages).</summary>
+        public static string ModeLine(AssistantMode mode) => "[" + (mode == AssistantMode.DoIt ? DoItRule : AskRule) + "]";
+
+        /// <summary>Must be called on the main thread. Empty when nothing is selected.</summary>
         public static string Build(AssistantMode mode) => Format(Capture(mode));
+
+        public static bool HasSelection(Snapshot s) => s.Objects.Count > 0 || s.Assets.Count > 0;
+
+        /// <summary>The selected items, shown as buttons under the question.</summary>
+        public static List<ContextRef> Refs(Snapshot s)
+        {
+            var refs = new List<ContextRef>();
+            foreach (var o in s.Objects)
+            {
+                int slash = o.Path.LastIndexOf('/');
+                refs.Add(new ContextRef { kind = "object", path = o.Path, label = slash >= 0 ? o.Path.Substring(slash + 1) : o.Path });
+            }
+            foreach (var a in s.Assets)
+                refs.Add(new ContextRef { kind = "asset", path = a, label = System.IO.Path.GetFileName(a) });
+            return refs;
+        }
 
         public static Snapshot Capture(AssistantMode mode)
         {
@@ -98,6 +118,7 @@ namespace UnityAgent
 
         public static string Format(Snapshot s)
         {
+            if (!HasSelection(s)) return string.Empty;
             var sb = new StringBuilder();
             sb.Append("[Editor context]\n");
             sb.Append("Active scene: ").Append(string.IsNullOrEmpty(s.ScenePath) ? "(none)" : s.ScenePath).Append('\n');
@@ -121,8 +142,7 @@ namespace UnityAgent
             sb.Append('\n');
 
             sb.Append("Play mode: ").Append(s.PlayMode ? (s.Paused ? "on (paused)" : "on") : "off").Append('\n');
-            var mode = s.Mode == AssistantMode.DoIt ? DoItRule : AskRule;
-            var footer = mode + "\n[/Editor context]";
+            const string footer = "[/Editor context]";
 
             // Enforce the size cap on the variable part, keeping the mode rule and closing tag intact.
             int budget = MaxBytes - Encoding.UTF8.GetByteCount(footer);

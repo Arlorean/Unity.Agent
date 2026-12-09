@@ -74,6 +74,7 @@ namespace UnityAgent
             var sb = new StringBuilder();
             sb.AppendLine("Project: " + AssistantPaths.ProjectRoot);
             sb.AppendLine("Data folder: " + AssistantPaths.DataRoot);
+            sb.AppendLine("Sessions: " + SessionStore.Root);
             sb.AppendLine("Log file: " + AssistantLog.TodayLogPath);
             sb.AppendLine("claude.exe: " + (ToolBootstrapper.ClaudeExe ?? "(not found yet)"));
             sb.AppendLine("unity.exe: " + (ToolBootstrapper.UnityCliExe ?? "(not found yet)"));
@@ -133,7 +134,7 @@ namespace UnityAgent
             {
                 WindowsCredentialStore.Delete();
                 AssistantLog.Info("Stored API key removed by owner.");
-                AssistantSession.RaiseChanged();
+                SessionCatalog.RaiseChanged();
             }
             catch (Exception ex)
             {

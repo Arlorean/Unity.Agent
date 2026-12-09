@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace UnityAgent
 {
-    /// <summary>Persisted in Library/AIAssistant/active-run.json so a run survives domain reloads.</summary>
+    /// <summary>Persisted in the session folder's active-run.json so a run survives domain reloads and restarts.</summary>
     [Serializable]
     public class ActiveRunRecord
     {
@@ -16,6 +16,7 @@ namespace UnityAgent
         public long startTimeUtcTicks;
         public int entryCountAtStart;
         public AssistantMode mode;
+        public string turnId;
     }
 
     /// <summary>
@@ -26,7 +27,10 @@ namespace UnityAgent
     public sealed class ClaudeRun
     {
         public ActiveRunRecord Record { get; private set; }
-        public string RunDir => Path.Combine(AssistantPaths.RunsDir, Record.runId);
+        public string SessionDir { get; private set; }
+        public string RunsDir => Path.Combine(SessionDir, "runs");
+        public string ActiveRunFile => Path.Combine(SessionDir, "active-run.json");
+        public string RunDir => Path.Combine(RunsDir, Record.runId);
         public string OutPath => Path.Combine(RunDir, "out.jsonl");
         public string ErrPath => Path.Combine(RunDir, "err.log");
         public string PromptPath => Path.Combine(RunDir, "prompt.txt");
@@ -35,16 +39,18 @@ namespace UnityAgent
         readonly StreamJsonParser m_Parser = new StreamJsonParser();
 
         static readonly UTF8Encoding s_Utf8NoBom = new UTF8Encoding(false);
-        const int KeepRuns = 20;
+        /// <summary>Raw output kept per session for troubleshooting; the history itself is in session.json.</summary>
+        const int KeepRuns = 10;
 
-        ClaudeRun(ActiveRunRecord record)
+        ClaudeRun(ActiveRunRecord record, string sessionDir)
         {
             Record = record;
+            SessionDir = sessionDir;
             m_Parser.UnknownType += t => AssistantLog.Info("Ignored stream event type: " + t);
         }
 
         /// <summary>Starts a run. Throws on failure (caller shows a friendly message).</summary>
-        public static ClaudeRun Start(ClaudeRunRequest request, string claudeExe, string apiKey, string unityBinDir, int entryCountAtStart)
+        public static ClaudeRun Start(ClaudeRunRequest request, string claudeExe, string apiKey, string unityBinDir, string sessionDir, int entryCountAtStart, string turnId)
         {
             if (string.IsNullOrEmpty(claudeExe) || !File.Exists(claudeExe)) throw new FileNotFoundException("claude.exe not found", claudeExe);
             if (string.IsNullOrEmpty(apiKey)) throw new InvalidOperationException("No API key");
@@ -54,10 +60,11 @@ namespace UnityAgent
                 runId = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N").Substring(0, 6),
                 entryCountAtStart = entryCountAtStart,
                 mode = request.Mode,
+                turnId = turnId,
             };
-            var run = new ClaudeRun(record);
+            var run = new ClaudeRun(record, sessionDir);
             AssistantPaths.EnsureDir(run.RunDir);
-            CleanupOldRuns();
+            run.CleanupOldRuns();
 
             File.WriteAllText(run.PromptPath, request.BuildPrompt(), s_Utf8NoBom);
 
@@ -91,7 +98,7 @@ namespace UnityAgent
                 try { record.startTimeUtcTicks = p.StartTime.ToUniversalTime().Ticks; }
                 catch (Exception) { record.startTimeUtcTicks = DateTime.UtcNow.Ticks; }
             }
-            SaveRecord(record);
+            run.SaveRecord();
             return run;
         }
 
@@ -112,22 +119,23 @@ namespace UnityAgent
             return "You are working inside the Unity Editor for a teammate who is an artist, not a programmer. Answer briefly in plain language.";
         }
 
-        static void SaveRecord(ActiveRunRecord record)
+        void SaveRecord()
         {
-            AssistantPaths.EnsureDir(AssistantPaths.DataRoot);
-            File.WriteAllText(AssistantPaths.ActiveRunFile, JsonUtility.ToJson(record), s_Utf8NoBom);
+            AssistantPaths.EnsureDir(SessionDir);
+            File.WriteAllText(ActiveRunFile, JsonUtility.ToJson(Record), s_Utf8NoBom);
         }
 
-        /// <summary>Re-attaches to the run recorded in active-run.json, if any.</summary>
-        public static ClaudeRun TryRecover()
+        /// <summary>Re-attaches to the run recorded in the session's active-run.json, if any.</summary>
+        public static ClaudeRun TryRecover(string sessionDir)
         {
+            var file = Path.Combine(sessionDir, "active-run.json");
             try
             {
-                if (!File.Exists(AssistantPaths.ActiveRunFile)) return null;
-                var record = JsonUtility.FromJson<ActiveRunRecord>(File.ReadAllText(AssistantPaths.ActiveRunFile));
+                if (!File.Exists(file)) return null;
+                var record = JsonUtility.FromJson<ActiveRunRecord>(File.ReadAllText(file));
                 if (record == null || string.IsNullOrEmpty(record.runId)) return null;
-                var run = new ClaudeRun(record);
-                if (!Directory.Exists(run.RunDir)) { ClearRecord(); return null; }
+                var run = new ClaudeRun(record, sessionDir);
+                if (!Directory.Exists(run.RunDir)) { run.ClearRecord(); return null; }
                 return run;
             }
             catch (Exception ex)
@@ -137,9 +145,9 @@ namespace UnityAgent
             }
         }
 
-        public static void ClearRecord()
+        public void ClearRecord()
         {
-            try { if (File.Exists(AssistantPaths.ActiveRunFile)) File.Delete(AssistantPaths.ActiveRunFile); }
+            try { if (File.Exists(ActiveRunFile)) File.Delete(ActiveRunFile); }
             catch (Exception ex) { AssistantLog.Warn("Couldn't delete active-run.json: " + ex.Message); }
         }
 
@@ -241,12 +249,12 @@ namespace UnityAgent
             if (IsProcessAlive()) ProcessRunner.KillTree(Record.pid);
         }
 
-        static void CleanupOldRuns()
+        void CleanupOldRuns()
         {
             try
             {
-                if (!Directory.Exists(AssistantPaths.RunsDir)) return;
-                var dirs = Directory.GetDirectories(AssistantPaths.RunsDir);
+                if (!Directory.Exists(RunsDir)) return;
+                var dirs = Directory.GetDirectories(RunsDir);
                 if (dirs.Length <= KeepRuns) return;
                 Array.Sort(dirs, StringComparer.Ordinal); // run ids start with a UTC timestamp
                 for (int i = 0; i < dirs.Length - KeepRuns; i++)

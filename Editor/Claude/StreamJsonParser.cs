@@ -81,6 +81,13 @@ namespace UnityAgent
         public string ResultText;
         public List<string> Errors = new List<string>();
         public int PermissionDenials;
+        public long InputTokens = -1;
+        public long OutputTokens = -1;
+        public long CacheReadTokens;
+        public long CacheCreationTokens;
+        public long ApiMs = -1;
+        public long DurationMs = -1;
+        public int NumTurns;
     }
 
     /// <summary>
@@ -294,6 +301,17 @@ namespace UnityAgent
             if (errors != null) foreach (var e in errors) if (e != null) r.Errors.Add(e as string ?? Json.Serialize(e));
             var denials = Json.Arr(obj, "permission_denials");
             r.PermissionDenials = denials?.Count ?? 0;
+            var usage = Json.Obj(obj, "usage");
+            if (usage != null)
+            {
+                r.InputTokens = (long)(Json.Num(usage, "input_tokens") ?? -1);
+                r.OutputTokens = (long)(Json.Num(usage, "output_tokens") ?? -1);
+                r.CacheReadTokens = (long)(Json.Num(usage, "cache_read_input_tokens") ?? 0);
+                r.CacheCreationTokens = (long)(Json.Num(usage, "cache_creation_input_tokens") ?? 0);
+            }
+            r.ApiMs = (long)(Json.Num(obj, "duration_api_ms") ?? -1);
+            r.DurationMs = (long)(Json.Num(obj, "duration_ms") ?? -1);
+            r.NumTurns = (int)(Json.Num(obj, "num_turns") ?? 0);
             return r;
         }
     }

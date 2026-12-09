@@ -6,8 +6,7 @@ namespace UnityAgent.Tests
 {
     public class SelectionContextTests
     {
-        [Test]
-        public void Format_MatchesExpectedShape()
+        static SelectionContext.Snapshot DoorSnapshot()
         {
             var s = new SelectionContext.Snapshot { ScenePath = "Assets/Scenes/Level01.unity", Mode = AssistantMode.Ask };
             var o = new SelectionContext.SelectedObject { Path = "Level01/Building_A/Door_03" };
@@ -16,7 +15,13 @@ namespace UnityAgent.Tests
             s.TotalObjects = 1;
             s.Assets.Add("Assets/Materials/Wall_Brick.mat");
             s.TotalAssets = 1;
+            return s;
+        }
 
+        [Test]
+        public void Format_MatchesExpectedShape()
+        {
+            var s = DoorSnapshot();
             var text = SelectionContext.Format(s);
             StringAssert.StartsWith("[Editor context]\n", text);
             StringAssert.EndsWith("[/Editor context]", text);
@@ -24,22 +29,38 @@ namespace UnityAgent.Tests
             StringAssert.Contains("Selected objects: Level01/Building_A/Door_03 (Transform, MeshRenderer, BoxCollider, Activatable)\n", text);
             StringAssert.Contains("Selected assets: Assets/Materials/Wall_Brick.mat\n", text);
             StringAssert.Contains("Play mode: off\n", text);
-            StringAssert.Contains("Mode: Ask", text);
+            StringAssert.DoesNotContain("Mode:", text);
+
+            var refs = SelectionContext.Refs(s);
+            Assert.AreEqual(2, refs.Count);
+            Assert.AreEqual("object", refs[0].kind);
+            Assert.AreEqual("Door_03", refs[0].label);
+            Assert.AreEqual("asset", refs[1].kind);
+            Assert.AreEqual("Wall_Brick.mat", refs[1].label);
         }
 
         [Test]
-        public void Format_EmptySelection()
+        public void Format_NothingSelected_SendsNoContext()
         {
-            var text = SelectionContext.Format(new SelectionContext.Snapshot { Mode = AssistantMode.DoIt, PlayMode = true });
-            StringAssert.Contains("Active scene: (none)", text);
-            StringAssert.Contains("Selected objects: (none)", text);
-            StringAssert.Contains("Selected assets: (none)", text);
-            StringAssert.Contains("Play mode: on", text);
-            StringAssert.Contains("Mode: Do it", text);
+            var s = new SelectionContext.Snapshot { Mode = AssistantMode.DoIt, PlayMode = true, ScenePath = "Assets/S.unity" };
+            Assert.AreEqual(string.Empty, SelectionContext.Format(s));
+            Assert.IsEmpty(SelectionContext.Refs(s));
+            Assert.IsFalse(SelectionContext.HasSelection(s));
         }
 
         [Test]
-        public void Format_IsCappedAt2KB_AndKeepsModeRule()
+        public void ModeLine_IsAlwaysSent()
+        {
+            StringAssert.Contains("Mode: Ask", SelectionContext.ModeLine(AssistantMode.Ask));
+            StringAssert.Contains("Mode: Do it", SelectionContext.ModeLine(AssistantMode.DoIt));
+            var prompt = new ClaudeRunRequest { UserText = "hi", Mode = AssistantMode.DoIt }.BuildPrompt();
+            StringAssert.StartsWith("[Mode: Do it", prompt);
+            StringAssert.DoesNotContain("[Editor context]", prompt);
+            StringAssert.EndsWith("\n\nhi", prompt);
+        }
+
+        [Test]
+        public void Format_IsCappedAt2KB()
         {
             var s = new SelectionContext.Snapshot { ScenePath = "Assets/S.unity", TotalObjects = 500 };
             for (int i = 0; i < SelectionContext.MaxObjects; i++)
@@ -51,7 +72,6 @@ namespace UnityAgent.Tests
             var text = SelectionContext.Format(s);
             Assert.LessOrEqual(Encoding.UTF8.GetByteCount(text), SelectionContext.MaxBytes);
             StringAssert.Contains("(truncated)", text);
-            StringAssert.Contains("Mode: Ask", text);
             StringAssert.EndsWith("[/Editor context]", text);
         }
 
@@ -71,8 +91,7 @@ namespace UnityAgent.Tests
             try
             {
                 child.transform.SetParent(root.transform);
-                var path = SelectionContext.HierarchyPath(child.transform);
-                StringAssert.EndsWith("Building_A/Door_03", path);
+                StringAssert.EndsWith("Building_A/Door_03", SelectionContext.HierarchyPath(child.transform));
             }
             finally
             {

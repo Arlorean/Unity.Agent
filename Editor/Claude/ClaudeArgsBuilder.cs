@@ -97,6 +97,12 @@ namespace UnityAgent
                 args.Add(request.Model.Trim());
             }
 
+            if (!string.IsNullOrEmpty(request.Effort) && AgentUserSettings.IsValidEffort(request.Effort))
+            {
+                args.Add("--effort");
+                args.Add(request.Effort);
+            }
+
             if (request.MaxTurns > 0)
             {
                 args.Add("--max-turns");
