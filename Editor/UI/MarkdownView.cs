@@ -351,6 +351,8 @@ namespace UnityAgent
         public static bool Open(MdLink link)
         {
             KeepNavigation();
+            s_StripPingUntil = 0;
+            s_StripPingUntil = 0; // a click's ping should show normally
             if (link.Kind == LinkKind.Web) { Application.OpenURL(link.Target); return true; }
             var obj = Resolve(link);
             if (obj == null)
@@ -372,6 +374,7 @@ namespace UnityAgent
         public static void HoverAll(IEnumerable<MdLink> links)
         {
             s_Hovered.Clear();
+            s_StripPingUntil = 0; // stop clearing the previous highlight so this one shows
             SaveProjectState();
             bool pinged = false;
             foreach (var link in links)
@@ -406,6 +409,7 @@ namespace UnityAgent
         public static void Unhover()
         {
             RestoreProjectState();
+            EndPings();
             if (s_Hovered.Count == 0) return;
             s_Hovered.Clear();
             SceneView.RepaintAll();
@@ -428,6 +432,60 @@ namespace UnityAgent
             s_ShowFolderContents = s_ProjectBrowserType.GetMethods(all).FirstOrDefault(m => m.Name == "ShowFolderContents" && m.GetParameters().Length == 2);
             s_GetFolderInstanceID = s_ProjectBrowserType.GetMethods(all).FirstOrDefault(m => m.Name == "GetFolderInstanceID" && m.IsStatic && m.GetParameters().Length == 1);
             return s_GetActiveFolderPath != null && s_ShowFolderContents != null && s_GetFolderInstanceID != null;
+        }
+
+        // ---------------- ending the ping highlight immediately ----------------
+
+        static MethodInfo s_ProjectEndPing;
+        static Type s_HierarchyWindowType;
+        static double s_StripPingUntil;
+
+        /// <summary>
+        /// Unity's ping highlight fades out over a second or so. When the pointer leaves a link we want it gone at
+        /// once: end the Project window's ping, and strip the new Hierarchy's ping style classes (for a short while,
+        /// since Unity schedules its fade-out step after the fade-in).
+        /// </summary>
+        static void EndPings()
+        {
+            try
+            {
+                if (InitProjectBrowserReflection())
+                {
+                    if (s_ProjectEndPing == null)
+                        s_ProjectEndPing = s_ProjectBrowserType.GetMethod("EndPing", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, Type.EmptyTypes, null);
+                    if (s_ProjectEndPing != null)
+                        foreach (EditorWindow w in Resources.FindObjectsOfTypeAll(s_ProjectBrowserType)) { s_ProjectEndPing.Invoke(w, null); w.Repaint(); }
+                }
+            }
+            catch (Exception ex) { AssistantLog.Info("Couldn't end the Project window ping: " + ex.Message); }
+
+            if (s_StripPingUntil <= EditorApplication.timeSinceStartup) EditorApplication.update += StripHierarchyPing;
+            s_StripPingUntil = EditorApplication.timeSinceStartup + 2.5;
+            StripHierarchyPing();
+        }
+
+        static void StripHierarchyPing()
+        {
+            if (EditorApplication.timeSinceStartup > s_StripPingUntil)
+            {
+                // Finished, or a new hover or click started (its ping should show).
+                EditorApplication.update -= StripHierarchyPing;
+                return;
+            }
+            try
+            {
+                if (s_HierarchyWindowType == null)
+                    s_HierarchyWindowType = Type.GetType("Unity.Hierarchy.Editor.HierarchyWindow, UnityEditor.HierarchyModule") ?? typeof(object);
+                if (s_HierarchyWindowType == typeof(object)) return;
+                foreach (EditorWindow w in Resources.FindObjectsOfTypeAll(s_HierarchyWindowType))
+                    w.rootVisualElement.Query<VisualElement>().ForEach(e =>
+                    {
+                        List<string> ping = null;
+                        foreach (var c in e.GetClasses()) if (c.Contains("ping")) (ping ?? (ping = new List<string>())).Add(c);
+                        if (ping != null) foreach (var c in ping) e.RemoveFromClassList(c);
+                    });
+            }
+            catch (Exception) { EditorApplication.update -= StripHierarchyPing; }
         }
 
         /// <summary>A click really navigates and selects: don't put the old folder and selection back afterwards.</summary>
