@@ -1,0 +1,263 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using UnityEngine;
+
+namespace UnityAgent
+{
+    /// <summary>Persisted in Library/AIAssistant/active-run.json so a run survives domain reloads.</summary>
+    [Serializable]
+    public class ActiveRunRecord
+    {
+        public string runId;
+        public int pid;
+        public long startTimeUtcTicks;
+        public int entryCountAtStart;
+        public AssistantMode mode;
+    }
+
+    /// <summary>
+    /// One Claude Code turn running as a detached, hidden process whose output goes to files.
+    /// Because nothing is piped into the Editor process, the run keeps going through script
+    /// recompiles and domain reloads; afterwards we re-attach by PID and re-read the output file.
+    /// </summary>
+    public sealed class ClaudeRun
+    {
+        public ActiveRunRecord Record { get; private set; }
+        public string RunDir => Path.Combine(AssistantPaths.RunsDir, Record.runId);
+        public string OutPath => Path.Combine(RunDir, "out.jsonl");
+        public string ErrPath => Path.Combine(RunDir, "err.log");
+        public string PromptPath => Path.Combine(RunDir, "prompt.txt");
+
+        long m_Offset;
+        readonly StreamJsonParser m_Parser = new StreamJsonParser();
+
+        static readonly UTF8Encoding s_Utf8NoBom = new UTF8Encoding(false);
+        const int KeepRuns = 20;
+
+        ClaudeRun(ActiveRunRecord record)
+        {
+            Record = record;
+            m_Parser.UnknownType += t => AssistantLog.Info("Ignored stream event type: " + t);
+        }
+
+        /// <summary>Starts a run. Throws on failure (caller shows a friendly message).</summary>
+        public static ClaudeRun Start(ClaudeRunRequest request, string claudeExe, string apiKey, string unityBinDir, int entryCountAtStart)
+        {
+            if (string.IsNullOrEmpty(claudeExe) || !File.Exists(claudeExe)) throw new FileNotFoundException("claude.exe not found", claudeExe);
+            if (string.IsNullOrEmpty(apiKey)) throw new InvalidOperationException("No API key");
+
+            var record = new ActiveRunRecord
+            {
+                runId = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N").Substring(0, 6),
+                entryCountAtStart = entryCountAtStart,
+                mode = request.Mode,
+            };
+            var run = new ClaudeRun(record);
+            AssistantPaths.EnsureDir(run.RunDir);
+            CleanupOldRuns();
+
+            File.WriteAllText(run.PromptPath, request.BuildPrompt(), s_Utf8NoBom);
+
+            var systemPromptPath = Path.Combine(run.RunDir, "system-prompt.md");
+            File.WriteAllText(systemPromptPath, LoadSystemPrompt(), s_Utf8NoBom);
+
+            var settingsPath = Path.Combine(run.RunDir, "settings.json");
+            File.WriteAllText(settingsPath, ClaudeArgsBuilder.BuildSettingsJson(), s_Utf8NoBom);
+
+            var args = ClaudeArgsBuilder.Build(request, systemPromptPath, settingsPath);
+
+            // cmd /s strips the outer quotes and keeps the rest verbatim, including our redirections.
+            var inner = Q(claudeExe) + " " + ProcessRunner.JoinArgs(args) +
+                        " < " + Q(run.PromptPath) + " > " + Q(run.OutPath) + " 2> " + Q(run.ErrPath);
+            var cmdArgs = "/d /s /c \"" + inner + "\"";
+
+            var env = new Dictionary<string, string>
+            {
+                ["ANTHROPIC_API_KEY"] = apiKey,
+                ["ANTHROPIC_AUTH_TOKEN"] = null, // make sure the studio key is what gets used
+                ["CLAUDE_CODE_SYNC_PLUGIN_INSTALL"] = "1",
+                ["PATH"] = WindowsEnvironment.Combine(unityBinDir, Path.GetDirectoryName(claudeExe), WindowsEnvironment.GetFreshPath()),
+            };
+            var psi = ProcessRunner.CreateHiddenStartInfo(ProcessRunner.SystemExe("cmd.exe"), cmdArgs, AssistantPaths.ProjectRoot, env);
+
+            AssistantLog.Info($"Starting Claude run {record.runId} ({request.Mode}); args: {ProcessRunner.JoinArgs(args)}");
+            using (var p = Process.Start(psi))
+            {
+                if (p == null) throw new InvalidOperationException("cmd.exe did not start");
+                record.pid = p.Id;
+                try { record.startTimeUtcTicks = p.StartTime.ToUniversalTime().Ticks; }
+                catch (Exception) { record.startTimeUtcTicks = DateTime.UtcNow.Ticks; }
+            }
+            SaveRecord(record);
+            return run;
+        }
+
+        static string Q(string path) => "\"" + path + "\"";
+
+        public static string LoadSystemPrompt()
+        {
+            try
+            {
+                var path = Path.Combine(AssistantPaths.TemplatesDir, "system-prompt.md");
+                if (File.Exists(path)) return File.ReadAllText(path, Encoding.UTF8);
+                AssistantLog.Warn("system-prompt.md template not found at " + path);
+            }
+            catch (Exception ex)
+            {
+                AssistantLog.Warn("Couldn't read system prompt template: " + ex.Message);
+            }
+            return "You are working inside the Unity Editor for a teammate who is an artist, not a programmer. Answer briefly in plain language.";
+        }
+
+        static void SaveRecord(ActiveRunRecord record)
+        {
+            AssistantPaths.EnsureDir(AssistantPaths.DataRoot);
+            File.WriteAllText(AssistantPaths.ActiveRunFile, JsonUtility.ToJson(record), s_Utf8NoBom);
+        }
+
+        /// <summary>Re-attaches to the run recorded in active-run.json, if any.</summary>
+        public static ClaudeRun TryRecover()
+        {
+            try
+            {
+                if (!File.Exists(AssistantPaths.ActiveRunFile)) return null;
+                var record = JsonUtility.FromJson<ActiveRunRecord>(File.ReadAllText(AssistantPaths.ActiveRunFile));
+                if (record == null || string.IsNullOrEmpty(record.runId)) return null;
+                var run = new ClaudeRun(record);
+                if (!Directory.Exists(run.RunDir)) { ClearRecord(); return null; }
+                return run;
+            }
+            catch (Exception ex)
+            {
+                AssistantLog.Warn("Couldn't recover the active run: " + ex.Message);
+                return null;
+            }
+        }
+
+        public static void ClearRecord()
+        {
+            try { if (File.Exists(AssistantPaths.ActiveRunFile)) File.Delete(AssistantPaths.ActiveRunFile); }
+            catch (Exception ex) { AssistantLog.Warn("Couldn't delete active-run.json: " + ex.Message); }
+        }
+
+        /// <summary>True while the original process (same PID and start time) is still running.</summary>
+        public bool IsProcessAlive()
+        {
+            try
+            {
+                using (var p = Process.GetProcessById(Record.pid))
+                {
+                    if (p.HasExited) return false;
+                    var start = p.StartTime.ToUniversalTime().Ticks;
+                    return Math.Abs(start - Record.startTimeUtcTicks) < TimeSpan.TicksPerSecond * 2;
+                }
+            }
+            catch (Exception)
+            {
+                return false; // no such process (or no access): treat as finished
+            }
+        }
+
+        /// <summary>Reads complete new lines from out.jsonl and returns the parsed events.</summary>
+        public List<StreamEvent> ReadNewEvents()
+        {
+            var events = new List<StreamEvent>();
+            if (!File.Exists(OutPath)) return events;
+            try
+            {
+                using (var fs = new FileStream(OutPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                {
+                    if (fs.Length <= m_Offset) return events;
+                    fs.Seek(m_Offset, SeekOrigin.Begin);
+                    var buffer = new byte[fs.Length - m_Offset];
+                    int read = 0;
+                    while (read < buffer.Length)
+                    {
+                        int n = fs.Read(buffer, read, buffer.Length - read);
+                        if (n <= 0) break;
+                        read += n;
+                    }
+                    // Only consume up to the last newline so we never split a UTF-8 sequence or a JSON line.
+                    int lastNl = Array.LastIndexOf(buffer, (byte)'\n', read - 1);
+                    if (lastNl < 0) return events;
+                    var text = Encoding.UTF8.GetString(buffer, 0, lastNl + 1);
+                    m_Offset += lastNl + 1;
+                    events.AddRange(m_Parser.Feed(text));
+                }
+            }
+            catch (IOException ex)
+            {
+                AssistantLog.Warn("Couldn't read run output: " + ex.Message);
+            }
+            return events;
+        }
+
+        /// <summary>Reads everything including a final line with no newline (after the process exits).</summary>
+        public List<StreamEvent> ReadRemainingEvents()
+        {
+            var events = ReadNewEvents();
+            try
+            {
+                if (!File.Exists(OutPath)) return events;
+                using (var fs = new FileStream(OutPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                {
+                    if (fs.Length > m_Offset)
+                    {
+                        fs.Seek(m_Offset, SeekOrigin.Begin);
+                        using (var r = new StreamReader(fs, Encoding.UTF8))
+                        {
+                            var tail = r.ReadToEnd();
+                            m_Offset = fs.Length;
+                            events.AddRange(m_Parser.Feed(tail + "\n"));
+                        }
+                    }
+                }
+            }
+            catch (IOException ex)
+            {
+                AssistantLog.Warn("Couldn't read run output: " + ex.Message);
+            }
+            return events;
+        }
+
+        public string ReadErrLog()
+        {
+            try { return File.Exists(ErrPath) ? AssistantLog.Redact(ReadShared(ErrPath)) : string.Empty; }
+            catch (Exception) { return string.Empty; }
+        }
+
+        static string ReadShared(string path)
+        {
+            using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var r = new StreamReader(fs, Encoding.UTF8))
+                return r.ReadToEnd();
+        }
+
+        public void Kill()
+        {
+            if (IsProcessAlive()) ProcessRunner.KillTree(Record.pid);
+        }
+
+        static void CleanupOldRuns()
+        {
+            try
+            {
+                if (!Directory.Exists(AssistantPaths.RunsDir)) return;
+                var dirs = Directory.GetDirectories(AssistantPaths.RunsDir);
+                if (dirs.Length <= KeepRuns) return;
+                Array.Sort(dirs, StringComparer.Ordinal); // run ids start with a UTC timestamp
+                for (int i = 0; i < dirs.Length - KeepRuns; i++)
+                {
+                    try { Directory.Delete(dirs[i], true); } catch (Exception) { /* in use; try next time */ }
+                }
+            }
+            catch (Exception ex)
+            {
+                AssistantLog.Warn("Couldn't clean up old runs: " + ex.Message);
+            }
+        }
+    }
+}

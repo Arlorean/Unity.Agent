@@ -1,0 +1,3 @@
+{"type":"system","subtype":"init","session_id":"11111111-2222-3333-4444-555555555555","model":"claude-sonnet-5-5","apiKeySource":"ANTHROPIC_API_KEY","tools":["Read"],"plugins":[]}
+{"type":"assistant","message":{"id":"msg_err1","type":"message","role":"assistant","model":"<synthetic>","content":[{"type":"text","text":"Invalid API key · Fix external API key"}]},"parent_tool_use_id":null,"session_id":"11111111-2222-3333-4444-555555555555","error":"authentication_failed"}
+{"type":"result","subtype":"success","is_error":true,"duration_ms":120,"num_turns":1,"result":"Invalid API key · Fix external API key","session_id":"11111111-2222-3333-4444-555555555555","total_cost_usd":0}

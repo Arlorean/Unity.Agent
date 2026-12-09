@@ -1,0 +1,8 @@
+{"type":"system","subtype":"init","session_id":"aaaaaaaa-0000-0000-0000-000000000001","model":"claude-sonnet-5-5","tools":["Bash","Read","Task"],"plugins":[{"name":"cc-plugin-privacy","source":"cc-plugin-privacy@builtin"}]}
+{"type":"system","subtype":"status","status":"requesting","session_id":"aaaaaaaa-0000-0000-0000-000000000001"}
+{"type":"assistant","message":{"id":"msg_a","role":"assistant","content":[{"type":"tool_use","id":"tu_1","name":"Bash","input":{"command":"unity command select --path Level01/Door_03"}},{"type":"tool_use","id":"tu_2","name":"WebFetch","input":{"url":"https://docs.unity3d.com/Manual/Lighting.html","prompt":"x"}}]},"parent_tool_use_id":null,"session_id":"aaaaaaaa-0000-0000-0000-000000000001"}
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"tu_1","is_error":true,"content":[{"type":"text","text":"NOT_SIGNED_IN: run unity auth login"}]},{"type":"tool_result","tool_use_id":"tu_2","content":"ok"}]},"parent_tool_use_id":null,"session_id":"aaaaaaaa-0000-0000-0000-000000000001"}
+{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"sub-agent text"}},"parent_tool_use_id":"tu_9","session_id":"aaaaaaaa-0000-0000-0000-000000000001"}
+{"type":"system","subtype":"api_retry","attempt":1,"max_retries":10,"retry_delay_ms":500,"error_status":402,"error":"billing_error","session_id":"aaaaaaaa-0000-0000-0000-000000000001"}
+{"type":"some_future_event","foo":1}
+{"type":"result","subtype":"error_max_turns","is_error":false,"duration_ms":10,"num_turns":3,"session_id":"aaaaaaaa-0000-0000-0000-000000000001","errors":["Reached maximum number of turns (3)"],"permission_denials":[{"tool_name":"Edit"}]}
