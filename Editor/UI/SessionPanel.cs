@@ -15,8 +15,8 @@ namespace UnityAgent
     /// </summary>
     public class SessionPanel : VisualElement
     {
-        /// <summary>Smallest height of the prompt area (settings row + three lines of text).</summary>
-        public const float MinComposerHeight = 96;
+        /// <summary>Smallest height of the prompt area (settings row, three lines of text, context buttons).</summary>
+        public const float MinComposerHeight = 122;
 
         readonly Label m_Title;
         readonly VisualElement m_FindBar;
@@ -27,6 +27,11 @@ namespace UnityAgent
         readonly Label m_DoItHint;
         readonly MenuDropdown m_Model, m_Effort;
         readonly TextField m_Input;
+        readonly VisualElement m_ContextRow;
+
+        // Context items for the next message: the Editor selection (unless removed) and dragged-in items.
+        bool m_SelectionRemoved;
+        readonly List<List<UnityEngine.Object>> m_Attached = new List<List<UnityEngine.Object>>();
 
         SessionRecord m_Session;
         SearchHit m_Hit;
@@ -124,13 +129,22 @@ namespace UnityAgent
             inputRow.Add(buttons);
             composer.Add(inputRow);
 
+            m_ContextRow = new VisualElement();
+            m_ContextRow.AddToClassList("ua-context-row");
+            composer.Add(m_ContextRow);
+
             SessionRunner.SessionChanged += OnSessionChanged;
             AgentUserSettings.Changed += OnSettingsChanged;
+            ModelCatalog.Changed += MarkDirty;
+            Selection.selectionChanged += OnEditorSelectionChanged;
             RegisterCallback<DetachFromPanelEvent>(_ =>
             {
                 SessionRunner.SessionChanged -= OnSessionChanged;
                 AgentUserSettings.Changed -= OnSettingsChanged;
+                ModelCatalog.Changed -= MarkDirty;
+                Selection.selectionChanged -= OnEditorSelectionChanged;
             });
+            RefreshContextRow();
             schedule.Execute(() => { if (m_Dirty) Render(); }).Every(100);
             schedule.Execute(AnimateThinking).Every(300);
         }
@@ -160,27 +174,73 @@ namespace UnityAgent
 
         // ---------------- model / effort menus ----------------
 
-        static string Starred(string value, string defaultValue) => value + (string.Equals(value, defaultValue, StringComparison.OrdinalIgnoreCase) ? "*" : "");
+        /// <summary>Menu text: the display name, with " (default)" on the user's default.</summary>
+        static string MenuLabel(string display, bool isDefault) => display + (isDefault ? " (default)" : "");
+
+        /// <summary>Model menu built from the Models API (newest of each family), with the API's facts as tooltips.</summary>
+        public static List<MenuEntry> ModelMenu(string current, Action<string> choose)
+        {
+            var user = AgentUserSettings.Instance;
+            var currentModel = ModelCatalog.Resolve(current);
+            var defaultModel = ModelCatalog.Resolve(user.DefaultModel);
+            var list = new List<MenuEntry>();
+            var latest = ModelCatalog.Latest();
+            if (latest.Count > 0)
+            {
+                foreach (var m in latest)
+                {
+                    var line = m.Line;
+                    bool isDefault = defaultModel != null ? defaultModel.Line == m.Line : string.Equals(user.DefaultModel, line, StringComparison.OrdinalIgnoreCase);
+                    list.Add(new MenuEntry
+                    {
+                        Label = MenuLabel(m.DisplayName, isDefault),
+                        Tooltip = m.Describe(),
+                        Checked = currentModel != null ? currentModel.Line == m.Line : string.Equals(current, line, StringComparison.OrdinalIgnoreCase),
+                        Action = () => choose(line),
+                    });
+                }
+            }
+            else
+            {
+                // No model list yet (offline or not fetched): offer the family names.
+                foreach (var alias in AgentUserSettings.ModelAliases)
+                {
+                    var a = alias;
+                    list.Add(new MenuEntry
+                    {
+                        Label = MenuLabel(ModelCatalog.Capitalize(alias), string.Equals(alias, user.DefaultModel, StringComparison.OrdinalIgnoreCase)),
+                        Tooltip = "The newest " + ModelCatalog.Capitalize(alias) + " model (details appear once the model list has loaded)",
+                        Checked = string.Equals(current, alias, StringComparison.OrdinalIgnoreCase),
+                        Action = () => choose(a),
+                    });
+                }
+            }
+            return list;
+        }
+
+        /// <summary>Effort menu: the levels the model supports (from the Models API).</summary>
+        public static List<MenuEntry> EffortMenu(string model, string current, Action<string> choose)
+        {
+            var user = AgentUserSettings.Instance;
+            var display = ModelCatalog.DisplayName(model);
+            var list = new List<MenuEntry>();
+            foreach (var level in ModelCatalog.EffortsFor(model))
+            {
+                var e = level;
+                list.Add(new MenuEntry
+                {
+                    Label = MenuLabel(ModelCatalog.Capitalize(e), e == user.DefaultEffort),
+                    Tooltip = "Effort level \"" + e + "\", supported by " + display,
+                    Checked = e == current,
+                    Action = () => choose(e),
+                });
+            }
+            return list;
+        }
 
         List<MenuEntry> ModelEntries()
         {
-            var user = AgentUserSettings.Instance;
-            var current = SessionRunner.EffectiveModel(m_Session);
-            var list = new List<MenuEntry>();
-            var names = AgentUserSettings.ModelAliases.ToList();
-            if (!names.Contains(current)) names.Add(current);
-            foreach (var name in names)
-            {
-                int i = Array.IndexOf(AgentUserSettings.ModelAliases, name);
-                var n = name;
-                list.Add(new MenuEntry
-                {
-                    Label = Starred(name, user.DefaultModel),
-                    Tooltip = (i >= 0 ? AgentUserSettings.ModelDescriptions[i] : name) + (string.Equals(name, user.DefaultModel, StringComparison.OrdinalIgnoreCase) ? "\n* Your default for new sessions (Preferences > Unity Agent)" : ""),
-                    Checked = string.Equals(name, current, StringComparison.OrdinalIgnoreCase),
-                    Action = () => SessionRunner.ChangeSettings(m_Session, null, n, null),
-                });
-            }
+            var list = ModelMenu(SessionRunner.EffectiveModel(m_Session), line => SessionRunner.ChangeSettings(m_Session, null, line, null));
             list.Add(MenuEntry.Line());
             list.Add(new MenuEntry { Label = "Change default…", Tooltip = "Default model and effort for new sessions", Action = () => SettingsService.OpenUserPreferences(AgentPreferencesProvider.Path) });
             return list;
@@ -188,23 +248,75 @@ namespace UnityAgent
 
         List<MenuEntry> EffortEntries()
         {
-            var user = AgentUserSettings.Instance;
-            var current = SessionRunner.EffectiveEffort(m_Session);
-            var list = new List<MenuEntry>();
-            for (int i = 0; i < AgentUserSettings.Efforts.Length; i++)
-            {
-                var e = AgentUserSettings.Efforts[i];
-                list.Add(new MenuEntry
-                {
-                    Label = Starred(e, user.DefaultEffort),
-                    Tooltip = AgentUserSettings.EffortDescriptions[i] + (e == user.DefaultEffort ? "\n* Your default for new sessions (Preferences > Unity Agent)" : ""),
-                    Checked = e == current,
-                    Action = () => SessionRunner.ChangeSettings(m_Session, null, null, e),
-                });
-            }
+            var list = EffortMenu(SessionRunner.EffectiveModel(m_Session), SessionRunner.EffectiveEffort(m_Session), e => SessionRunner.ChangeSettings(m_Session, null, null, e));
             list.Add(MenuEntry.Line());
             list.Add(new MenuEntry { Label = "Change default…", Tooltip = "Default model and effort for new sessions", Action = () => SettingsService.OpenUserPreferences(AgentPreferencesProvider.Path) });
             return list;
+        }
+
+        // ---------------- context items ----------------
+
+        void OnEditorSelectionChanged()
+        {
+            // A new selection is offered again even if the previous one was removed.
+            m_SelectionRemoved = false;
+            RefreshContextRow();
+        }
+
+        /// <summary>Adds dragged-in objects as one context item group for the next message.</summary>
+        public void AddAttached(IEnumerable<UnityEngine.Object> objects)
+        {
+            var group = objects.Where(o => o != null).Distinct().ToList();
+            if (group.Count == 0 || m_Session == null || m_Session.projectId != SessionCatalog.CurrentProjectId) return;
+            m_Attached.Add(group);
+            RefreshContextRow();
+            m_Input.Focus();
+        }
+
+        public bool CanAcceptDrops => m_Session != null && m_Session.projectId == SessionCatalog.CurrentProjectId;
+
+        public void SetDropHighlight(bool on) => EnableInClassList("ua-drop-target", on);
+
+        static List<MdLink> LinksFor(IEnumerable<SelectionContext.Item> items) =>
+            items.Select(i => SelectionContext.ToLink(new ContextRef { kind = i.Kind, path = i.Kind == "component" ? i.Path + "#" + i.Component : i.Path, label = i.Label })).ToList();
+
+        void RefreshContextRow()
+        {
+            m_ContextRow.Clear();
+            if (m_Session == null || m_Session.projectId != SessionCatalog.CurrentProjectId) return;
+            var label = new Label("Context:");
+            label.AddToClassList("ua-chips-label");
+            label.tooltip = "Sent with your message as references (not instructions). Drag objects or assets anywhere into this window to add them. Click a button to leave it out.";
+            m_ContextRow.Add(label);
+            int added = 0;
+
+            if (!m_SelectionRemoved)
+            {
+                var items = SelectionContext.Describe(Selection.objects.Take(SelectionContext.MaxItems));
+                if (items.Count > 0)
+                {
+                    var text = "Selected: " + SelectionContext.GroupLabel(items.Select(i => i.Label).ToList());
+                    var tip = "Your current selection is sent with the message:\n" + string.Join("\n", items.Select(i => i.Path + (i.Kind == "component" ? " › " + i.Component : ""))) + "\n\nClick to leave it out.";
+                    m_ContextRow.Add(MarkdownView.MakeGroupChip(LinksFor(items), text, tip, () => { m_SelectionRemoved = true; RefreshContextRow(); }, removable: true));
+                    added++;
+                }
+            }
+            for (int g = 0; g < m_Attached.Count; g++)
+            {
+                var group = m_Attached[g];
+                var items = SelectionContext.Describe(group);
+                if (items.Count == 0) continue;
+                var index = g;
+                var tip = "Dragged in; sent with the message:\n" + string.Join("\n", items.Select(i => i.Path + (i.Kind == "component" ? " › " + i.Component : ""))) + "\n\nClick to remove.";
+                m_ContextRow.Add(MarkdownView.MakeGroupChip(LinksFor(items), SelectionContext.GroupLabel(items.Select(i => i.Label).ToList()), tip, () => { m_Attached.RemoveAt(index); RefreshContextRow(); }, removable: true));
+                added++;
+            }
+            if (added == 0)
+            {
+                var hint = new Label("select or drag in objects to ask about them");
+                hint.AddToClassList("ua-context-hint");
+                m_ContextRow.Add(hint);
+            }
         }
 
         // ---------------- showing ----------------
@@ -219,6 +331,9 @@ namespace UnityAgent
                 m_Blocks.Clear();
                 m_Transcript.Clear();
                 m_Input.value = "";
+                m_Attached.Clear();
+                m_SelectionRemoved = false;
+                RefreshContextRow();
             }
             m_ScrollToHit = m_Hit != null;
             Render();
@@ -283,8 +398,12 @@ namespace UnityAgent
         void Send(string text)
         {
             bool wasDraft = SessionCatalog.IsDraft(m_Session);
-            var selection = SelectionContext.Capture(m_Session.Mode);
-            SessionRunner.Send(m_Session, text, SelectionContext.HasSelection(selection) ? selection : null);
+            var context = SelectionContext.Capture(m_Session.Mode, includeSelection: !m_SelectionRemoved, attached: m_Attached);
+            SessionRunner.Send(m_Session, text, SelectionContext.HasItems(context) ? context : null);
+            // Dragged-in items belong to the message just sent.
+            m_Attached.Clear();
+            m_SelectionRemoved = false;
+            RefreshContextRow();
             if (wasDraft && !SessionCatalog.IsDraft(m_Session)) SessionStarted?.Invoke(m_Session);
             MarkDirty();
             ScrollToBottom();
@@ -339,8 +458,10 @@ namespace UnityAgent
             m_Effort.SetEnabled(has && own);
             if (has)
             {
-                m_Model.Text = Starred(SessionRunner.EffectiveModel(s), user.DefaultModel);
-                m_Effort.Text = Starred(SessionRunner.EffectiveEffort(s), user.DefaultEffort);
+                var model = SessionRunner.EffectiveModel(s);
+                m_Model.Text = ModelCatalog.DisplayName(model);
+                m_Model.tooltip = "Model for the next message: " + (ModelCatalog.Resolve(model)?.Describe() ?? model);
+                m_Effort.Text = ModelCatalog.Capitalize(SessionRunner.EffectiveEffort(s));
             }
             m_Send.style.display = running ? DisplayStyle.None : DisplayStyle.Flex;
             m_Stop.style.display = running ? DisplayStyle.Flex : DisplayStyle.None;
@@ -486,7 +607,9 @@ namespace UnityAgent
             q.AddToClassList("ua-item");
             q.userData = group[0];
             q.AddToClassList(doIt ? "ua-block-doit" : "ua-block-ask");
-            q.style.backgroundColor = AgentUserSettings.ParseColor(doIt ? colors.questionDoIt : colors.questionAsk, new Color(0.24f, 0.56f, 0.85f, 0.2f));
+            var qColor = AgentUserSettings.ParseColor(doIt ? colors.questionDoIt : colors.questionAsk, new Color(0.24f, 0.56f, 0.85f, 0.25f));
+            q.style.backgroundColor = qColor;
+            q.style.borderRightColor = AgentUserSettings.Opaque(qColor);
             var qHead = new VisualElement();
             qHead.AddToClassList("ua-block-head");
             qHead.Add(new Image { image = SessionTreePane.IconTex(doIt ? "editicon.sml" : "scenevis_visible_hover"), tooltip = doIt ? "Asked in Do it mode" : "Asked in Ask mode" });
@@ -499,19 +622,18 @@ namespace UnityAgent
             {
                 var chips = new VisualElement();
                 chips.AddToClassList("ua-chips");
-                var label = new Label("Selection:");
+                var label = new Label("Context:");
                 label.AddToClassList("ua-chips-label");
                 label.tooltip = first.context;
                 chips.Add(label);
-                foreach (var r in first.contextRefs)
+                // One button per group: the selection, and each drag.
+                foreach (var refGroup in first.contextRefs.GroupBy(r => string.IsNullOrEmpty(r.group) ? "selection" : r.group))
                 {
-                    var link = new MdLink
-                    {
-                        Kind = r.kind == "asset" ? LinkKind.Asset : LinkKind.GameObject,
-                        Target = r.path,
-                        Label = r.label,
-                    };
-                    chips.Add(MarkdownView.MakeChip(link));
+                    var refs = refGroup.ToList();
+                    var links = refs.Select(SelectionContext.ToLink).ToList();
+                    var text = (refGroup.Key == "selection" ? "Selected: " : "") + SelectionContext.GroupLabel(refs.Select(r => r.label).ToList());
+                    var tip = string.Join("\n", refs.Select(r => r.path.Replace("#", " › "))) + "\n\nClick to select " + (refs.Count == 1 ? "it" : "them") + ".";
+                    chips.Add(MarkdownView.MakeGroupChip(links, text, tip));
                 }
                 q.Add(chips);
             }
@@ -522,7 +644,9 @@ namespace UnityAgent
             var reply = new VisualElement();
             reply.AddToClassList("ua-reply");
             reply.AddToClassList(doIt ? "ua-block-doit" : "ua-block-ask");
-            reply.style.backgroundColor = AgentUserSettings.ParseColor(doIt ? colors.replyDoIt : colors.replyAsk, new Color(0.24f, 0.56f, 0.85f, 0.08f));
+            var rColor = AgentUserSettings.ParseColor(doIt ? colors.replyDoIt : colors.replyAsk, new Color(0.18f, 0.70f, 0.63f, 0.12f));
+            reply.style.backgroundColor = rColor;
+            reply.style.borderLeftColor = AgentUserSettings.Opaque(rColor);
             bool anyReply = false;
             for (int k = 1; k < group.Count; k++)
             {
@@ -624,8 +748,8 @@ namespace UnityAgent
             var t = SessionSchema.ParseTime(q.time);
             if (t != DateTime.MinValue) parts.Add(t.ToLocalTime().ToString(t.ToLocalTime().Date == DateTime.Today ? "HH:mm" : "d MMM HH:mm", CultureInfo.CurrentCulture));
             parts.Add(q.mode == SessionSchema.ModeDoIt ? "Do it" : "Ask");
-            if (!string.IsNullOrEmpty(q.model)) parts.Add(q.model);
-            if (!string.IsNullOrEmpty(q.effort)) parts.Add(q.effort + " effort");
+            if (!string.IsNullOrEmpty(q.model)) parts.Add(ModelCatalog.DisplayName(q.model));
+            if (!string.IsNullOrEmpty(q.effort)) parts.Add(ModelCatalog.Capitalize(q.effort) + " effort");
             if (q.stats != null && q.stats.inputTokens >= 0)
             {
                 var cached = q.stats.cacheReadTokens;

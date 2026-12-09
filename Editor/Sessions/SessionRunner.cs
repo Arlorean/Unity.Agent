@@ -45,6 +45,8 @@ namespace UnityAgent
         static SessionRunner()
         {
             SessionCatalog.IsLive = id => s_Live.ContainsKey(id);
+            // Batch-mode Editors (CI, test runs) don't run sessions or touch the shared store.
+            if (UnityEngine.Application.isBatchMode) return;
             s_InitChecked = SessionState.GetBool(InitCheckedKey, false);
             EditorApplication.update += PumpAll;
             EditorApplication.delayCall += Recover;
@@ -124,7 +126,7 @@ namespace UnityAgent
                 s.mode = SessionSchema.ModeAsk;
             }
 
-            var context = selection != null ? SelectionContext.Format(selection) : string.Empty;
+            var context = SelectionContext.HasItems(selection) ? SelectionContext.Format(selection) : string.Empty;
             var user = new SessionItem
             {
                 id = NewItemId(),
@@ -132,7 +134,7 @@ namespace UnityAgent
                 time = SessionSchema.Now(),
                 text = userText.Trim(),
                 mode = SessionSchema.ToMode(mode),
-                model = EffectiveModel(s),
+                model = ModelCatalog.RunId(EffectiveModel(s)),
                 effort = EffectiveEffort(s),
                 context = context,
                 contextRefs = selection != null && context.Length > 0 ? SelectionContext.Refs(selection) : new List<ContextRef>(),
@@ -153,7 +155,7 @@ namespace UnityAgent
                     Mode = mode,
                     SessionId = string.IsNullOrEmpty(s.agentSessionId) ? null : s.agentSessionId,
                     Context = context,
-                    Model = EffectiveModel(s),
+                    Model = ModelCatalog.RunId(EffectiveModel(s)),
                     Effort = EffectiveEffort(s),
                     MaxTurns = project.maxTurns,
                 };
@@ -197,6 +199,9 @@ namespace UnityAgent
             if (mode != null && mode != s.mode) { s.mode = mode; parts.Add(mode == SessionSchema.ModeDoIt ? "Do it mode" : "Ask mode"); }
             if (model != null && model != s.model) { s.model = model; parts.Add("model: " + model); }
             if (effort != null && effort != s.effort) { s.effort = effort; parts.Add("effort: " + effort); }
+            // Effort levels depend on the model; fall back to the default if the new model lacks the current one.
+            var efforts = ModelCatalog.EffortsFor(EffectiveModel(s));
+            if (!efforts.Contains(EffectiveEffort(s))) s.effort = efforts.Contains(AgentUserSettings.Instance.DefaultEffort) ? AgentUserSettings.Instance.DefaultEffort : efforts.LastOrDefault() ?? "";
             if (parts.Count == 0) return;
 
             if (!SessionCatalog.IsDraft(s))
@@ -220,7 +225,7 @@ namespace UnityAgent
         }
 
         public static string DescribeSettings(SessionRecord s) =>
-            (s.Mode == AssistantMode.DoIt ? "Do it" : "Ask") + " · " + EffectiveModel(s) + " · " + EffectiveEffort(s) + " effort";
+            (s.Mode == AssistantMode.DoIt ? "Do it" : "Ask") + " · " + ModelCatalog.DisplayName(EffectiveModel(s)) + " · " + ModelCatalog.Capitalize(EffectiveEffort(s)) + " effort";
 
         /// <summary>The session's model, or the user's default when it has none (older sessions).</summary>
         public static string EffectiveModel(SessionRecord s) => string.IsNullOrWhiteSpace(s?.model) ? AgentUserSettings.Instance.DefaultModel : s.model.Trim();

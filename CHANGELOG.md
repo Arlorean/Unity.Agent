@@ -29,6 +29,10 @@ All notable changes to this package are documented here. The format follows
 - Do it actions and deletions confirm with a small menu at the click point instead of a dialog.
 - The toolbar button is turned on automatically the first time.
 - The old single conversation (0.1) is imported as a session.
+- Context items under the prompt: the selection (one button) and anything dragged into the window, sent as references with script paths for components; click ✕ to remove.
+- Model and effort names, versions, limits and supported effort levels come from the Models API (cached for offline use).
+- Question and reply blocks have different colours (background and bar).
+- The session tree keeps folders open or closed across refreshes and reloads.
 
 ### Changed
 - "Conversation" is now "session" throughout.

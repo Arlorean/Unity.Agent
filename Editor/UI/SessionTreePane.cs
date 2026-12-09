@@ -36,6 +36,7 @@ namespace UnityAgent
         public static Texture IconTex(string name) => EditorGUIUtility.IconContent(Icon(name)).image;
 
         const string ProjectFilterKey = "UnityAgent.ProjectFilter";
+        const string ExpandedKey = "UnityAgent.TreeExpanded";
         const string AllProjects = "*";
 
         readonly TextField m_Search;
@@ -55,6 +56,8 @@ namespace UnityAgent
         List<SearchHit> m_AiHits;
         string m_AiQuery;
         int m_RenamingId = -1;
+        /// <summary>Open projects/folders by stable key ("p:id", "f:project/folder"), kept across rebuilds and reloads.</summary>
+        HashSet<string> m_Expanded;
         IVisualElementScheduledItem m_PendingRename;
 
         /// <summary>The search matches in tree order (empty when not searching).</summary>
@@ -232,6 +235,7 @@ namespace UnityAgent
         {
             if (m_RenamingId >= 0) return; // don't pull the row out from under the rename field
             var selected = m_Tree.selectedIds.ToList();
+            CaptureExpanded();
             m_Nodes.Clear();
             m_SessionOrder.Clear();
             var roots = new List<TreeViewItemData<SessionNode>>();
@@ -262,11 +266,18 @@ namespace UnityAgent
             m_Tree.SetRootItems(roots);
             m_Tree.Rebuild();
             if (IsSearching) m_Tree.ExpandAll();
-            else if (m_FirstBuild && roots.Count > 0)
+            else if (m_FirstBuild && m_Expanded.Count == 0 && roots.Count > 0)
             {
                 foreach (var r in roots)
                     if (r.data.Kind == NodeKind.Project ? r.data.IsCurrentProject : r.data.Kind == NodeKind.Folder)
                         m_Tree.ExpandItem(r.id);
+                m_FirstBuild = false;
+            }
+            else
+            {
+                // Restore what was open before the rebuild (hide/unhide, renames, new sessions...).
+                foreach (var kv in m_Ids)
+                    if (m_Expanded.Contains(kv.Key) && m_Nodes.ContainsKey(kv.Value)) m_Tree.ExpandItem(kv.Value);
                 m_FirstBuild = false;
             }
             m_Tree.SetSelectionByIdWithoutNotify(selected.Where(m_Nodes.ContainsKey));
@@ -301,6 +312,25 @@ namespace UnityAgent
                 items.Add(new TreeViewItemData<SessionNode>(node.Id, node));
             }
             return items;
+        }
+
+        /// <summary>Remembers which rows are open (not while searching, which opens everything temporarily).</summary>
+        void CaptureExpanded()
+        {
+            if (m_Expanded == null)
+            {
+                var saved = SessionState.GetString(ExpandedKey, "");
+                m_Expanded = new HashSet<string>(saved.Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries));
+            }
+            if (IsSearching || m_Nodes.Count == 0) return;
+            foreach (var node in m_Nodes.Values)
+            {
+                if (node.Kind == NodeKind.Session) continue;
+                var key = node.Kind == NodeKind.Project ? "p:" + node.ProjectId : "f:" + node.ProjectId + "/" + node.FolderId;
+                if (m_Tree.IsExpanded(node.Id)) m_Expanded.Add(key);
+                else m_Expanded.Remove(key);
+            }
+            SessionState.SetString(ExpandedKey, string.Join("|", m_Expanded));
         }
 
         void CollectOrder(IEnumerable<TreeViewItemData<SessionNode>> items)

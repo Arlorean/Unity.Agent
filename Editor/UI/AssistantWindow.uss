@@ -178,3 +178,14 @@
 .ua-not-ok { color: #E05555; width: 16px; -unity-font-style: bold; }
 .ua-diag-text { margin: 0 0 4px 0; }
 .ua-diag-text > .unity-text-field__input { -unity-text-align: upper-left; white-space: pre; }
+
+/* Context items for the next message (under the prompt) */
+.ua-context-row { flex-direction: row; flex-wrap: wrap; align-items: center; margin-top: 4px; min-height: 20px; flex-shrink: 0; }
+.ua-context-hint { font-size: 10px; opacity: 0.45; -unity-font-style: italic; }
+.ua-chip { flex-direction: row; align-items: center; }
+.ua-chip-text { margin: 0; padding: 0; }
+.ua-chip-removable { padding-right: 4px; }
+.ua-chip-x { margin: 0 0 0 4px; padding: 0; font-size: 10px; opacity: 0.6; }
+.ua-chip-removable:hover .ua-chip-x { opacity: 1; color: #E05555; }
+.ua-drop-target .ua-composer { background-color: rgba(61, 143, 217, 0.12); border-radius: 4px; }
+.ua-drop-target .ua-input > .unity-text-field__input { border-color: var(--ua-accent); }

@@ -177,6 +177,29 @@ namespace UnityAgent
             }
         }
 
+        /// <summary>
+        /// One button for several items (e.g. a multi-object selection): "Door_03 +2". Hover highlights them all.
+        /// Clicking selects them all, or calls <paramref name="onClick"/> instead (e.g. to remove them from the prompt).
+        /// </summary>
+        public static Button MakeGroupChip(IList<MdLink> links, string text, string tooltip, Action onClick = null, bool removable = false)
+        {
+            var b = new Button(() => { if (onClick != null) onClick(); else EditorLinks.OpenAll(links); }) { tooltip = tooltip };
+            b.AddToClassList("ua-chip");
+            if (removable) b.AddToClassList("ua-chip-removable");
+            var label = new Label(text);
+            label.AddToClassList("ua-chip-text");
+            b.Add(label);
+            if (removable)
+            {
+                var x = new Label("✕");
+                x.AddToClassList("ua-chip-x");
+                b.Add(x);
+            }
+            b.RegisterCallback<PointerEnterEvent>(_ => EditorLinks.HoverAll(links));
+            b.RegisterCallback<PointerLeaveEvent>(_ => EditorLinks.Unhover());
+            return b;
+        }
+
         public static Button MakeChip(MdLink link)
         {
             var b = new Button(() => EditorLinks.Open(link)) { text = EditorLinks.ShortName(link), tooltip = EditorLinks.Describe(link) };
@@ -192,7 +215,7 @@ namespace UnityAgent
     [InitializeOnLoad]
     public static class EditorLinks
     {
-        static GameObject s_Hovered;
+        static readonly List<GameObject> s_Hovered = new List<GameObject>();
 
         static EditorLinks()
         {
@@ -259,41 +282,70 @@ namespace UnityAgent
         }
 
         /// <summary>Highlights without selecting: pings it in the Hierarchy/Project window and outlines it in the Scene view.</summary>
-        public static void Hover(MdLink link)
+        public static void Hover(MdLink link) => HoverAll(new[] { link });
+
+        /// <summary>Highlights several items: pings the first, outlines every scene object.</summary>
+        public static void HoverAll(IEnumerable<MdLink> links)
         {
-            var obj = Resolve(link);
-            if (obj == null) return;
-            var go = obj as GameObject ?? (obj as Component)?.gameObject;
-            EditorGUIUtility.PingObject(go != null ? (UnityEngine.Object)go : obj);
-            s_Hovered = go != null && !EditorUtility.IsPersistent(go) ? go : null;
+            s_Hovered.Clear();
+            bool pinged = false;
+            foreach (var link in links)
+            {
+                var obj = Resolve(link);
+                if (obj == null) continue;
+                var go = obj as GameObject ?? (obj as Component)?.gameObject;
+                if (!pinged) { EditorGUIUtility.PingObject(go != null ? (UnityEngine.Object)go : obj); pinged = true; }
+                if (go != null && !EditorUtility.IsPersistent(go)) s_Hovered.Add(go);
+            }
             SceneView.RepaintAll();
+        }
+
+        /// <summary>Selects every item that can be found.</summary>
+        public static void OpenAll(IList<MdLink> links)
+        {
+            if (links.Count == 1) { Open(links[0]); return; }
+            var objects = new List<UnityEngine.Object>();
+            foreach (var link in links)
+            {
+                var obj = Resolve(link);
+                if (obj == null) continue;
+                var go = obj as GameObject ?? (obj as Component)?.gameObject;
+                objects.Add(go != null ? go : obj);
+            }
+            if (objects.Count == 0) return;
+            Selection.objects = objects.ToArray();
+            EditorGUIUtility.PingObject(objects[0]);
         }
 
         public static void Unhover()
         {
-            if (s_Hovered == null) return;
-            s_Hovered = null;
+            if (s_Hovered.Count == 0) return;
+            s_Hovered.Clear();
             SceneView.RepaintAll();
         }
 
         static void DrawHover(SceneView view)
         {
-            if (s_Hovered == null) return;
-            var renderers = s_Hovered.GetComponentsInChildren<Renderer>();
+            foreach (var go in s_Hovered) if (go != null) DrawBounds(go);
+        }
+
+        static void DrawBounds(GameObject hovered)
+        {
+            var renderers = hovered.GetComponentsInChildren<Renderer>();
             Bounds bounds;
             if (renderers.Length > 0)
             {
                 bounds = renderers[0].bounds;
                 foreach (var r in renderers) bounds.Encapsulate(r.bounds);
             }
-            else bounds = new Bounds(s_Hovered.transform.position, Vector3.one * 0.5f);
+            else bounds = new Bounds(hovered.transform.position, Vector3.one * 0.5f);
             var old = Handles.color;
             Handles.color = new Color(1f, 0.62f, 0.1f, 1f);
             Handles.DrawWireCube(bounds.center, bounds.size);
             Handles.color = new Color(1f, 0.62f, 0.1f, 0.35f);
             Handles.DrawWireCube(bounds.center, bounds.size * 1.02f);
             Handles.color = old;
-            Handles.Label(bounds.center + Vector3.up * (bounds.extents.y + 0.2f), s_Hovered.name, EditorStyles.whiteBoldLabel);
+            Handles.Label(bounds.center + Vector3.up * (bounds.extents.y + 0.2f), hovered.name, EditorStyles.whiteBoldLabel);
         }
 
         public static GameObject FindGameObject(string hierarchyPath)

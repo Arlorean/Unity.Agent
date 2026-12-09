@@ -89,9 +89,11 @@ namespace UnityAgent
     {
         /// <summary>"asset", "object" or "component".</summary>
         public string kind = "";
-        /// <summary>Asset path, or Scene/Parent/Child hierarchy path.</summary>
+        /// <summary>Asset path, or Scene/Parent/Child hierarchy path (with "#Type" for a component).</summary>
         public string path = "";
         public string label = "";
+        /// <summary>Items with the same group show as one button: "selection", or "attached-N" for each drag.</summary>
+        public string group = "";
     }
 
     /// <summary>One entry in a session's history.</summary>

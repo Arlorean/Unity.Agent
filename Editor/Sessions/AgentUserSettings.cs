@@ -4,14 +4,21 @@ using UnityEngine;
 
 namespace UnityAgent
 {
-    /// <summary>Background colours for question and reply blocks, as #RRGGBBAA strings.</summary>
+    /// <summary>
+    /// Colours for question and reply blocks, as #RRGGBBAA strings. The block background uses the colour
+    /// as given; the bar on its outer edge uses the same colour fully opaque.
+    /// </summary>
     [Serializable]
     public class BlockColors
     {
-        public string questionAsk = "#3D8FD933";
-        public string replyAsk = "#3D8FD914";
-        public string questionDoIt = "#E08A1E3D";
-        public string replyDoIt = "#E08A1E17";
+        public string questionAsk = "#3D8FD940";
+        public string replyAsk = "#2FB3A01F";
+        public string questionDoIt = "#E08A1E40";
+        public string replyDoIt = "#D9667A1F";
+
+        /// <summary>True for the 0.2.0 preview defaults, where questions and replies shared a hue.</summary>
+        public bool IsOldDefault =>
+            questionAsk == "#3D8FD933" && replyAsk == "#3D8FD914" && questionDoIt == "#E08A1E3D" && replyDoIt == "#E08A1E17";
     }
 
     /// <summary>
@@ -40,22 +47,7 @@ namespace UnityAgent
         public static readonly string[] Efforts = { "low", "medium", "high", "xhigh", "max" };
         public static readonly string[] ModelAliases = { "fable", "opus", "sonnet", "haiku" };
 
-        public static readonly string[] ModelDescriptions =
-        {
-            "Fable: Claude Fable 5.2",
-            "Opus: most capable for hard questions; slower and costs more",
-            "Sonnet: balanced speed, ability and cost",
-            "Haiku: fastest and cheapest; fine for simple look-ups",
-        };
 
-        public static readonly string[] EffortDescriptions =
-        {
-            "Low: quickest answers, least thinking",
-            "Medium: a bit more thinking",
-            "High: careful thinking (the usual default)",
-            "Extra high: more thorough; slower and costs more",
-            "Max: as thorough as possible; slowest",
-        };
 
         /// <summary>The default model to use (never empty).</summary>
         public string DefaultModel => string.IsNullOrWhiteSpace(defaultModel) ? BuiltInDefaultModel : defaultModel.Trim();
@@ -76,7 +68,7 @@ namespace UnityAgent
                 if (s_Instance == null || stamp != s_Stamp)
                 {
                     s_Instance = SessionStore.ReadJson<AgentUserSettings>(path) ?? new AgentUserSettings();
-                    if (s_Instance.colors == null) s_Instance.colors = new BlockColors();
+                    if (s_Instance.colors == null || s_Instance.colors.IsOldDefault) s_Instance.colors = new BlockColors();
                     s_Stamp = stamp;
                 }
                 return s_Instance;
@@ -97,5 +89,8 @@ namespace UnityAgent
             !string.IsNullOrEmpty(hex) && ColorUtility.TryParseHtmlString(hex, out var c) ? c : fallback;
 
         public static string ToHex(Color c) => "#" + ColorUtility.ToHtmlStringRGBA(c);
+
+        /// <summary>The same colour, fully opaque (for the bar beside a block).</summary>
+        public static Color Opaque(Color c) => new Color(c.r, c.g, c.b, 1f);
     }
 }

@@ -141,3 +141,7 @@ Sources: https://platform.claude.com/docs/en/api/models/list · https://platform
 | `TreeView` | ✅ `SetRootItems`, `selectionType = Multiple`, `selectedIds`, `SetSelectionByIdWithoutNotify`, `ExpandItem`, `ScrollToItemById` in 6000.6. `selectionChanged` also fires after a rebuild, so the window ignores re-selection of the session it already shows. |
 | Recycle Bin | `SHFileOperationW` with `FO_DELETE` + `FOF_ALLOWUNDO` (P/Invoke). Restoring the folder from the Recycle Bin brings the session back. |
 | Claude icon | From `https://claude.ai/images/claude_app_icon.png`: the spark cut out onto transparency at 16/32/64 px, loaded at runtime from `Icons~`. Claude and the spark are Anthropic trademarks. |
+
+## 12. Models API metadata (checked 2026-12-09)
+
+`GET /v1/models` returns, per model: `id`, `display_name` ("Claude Opus 5.5"), `line` (the family alias Claude Code accepts, e.g. `opus`), `created_at`, `max_input_tokens`, `max_tokens`, `deprecated_at`, `retires_at`, `lifecycle`, and `capabilities` including `effort.{low,medium,high,xhigh,max}.supported`. There are no descriptions, so tooltips show the id, release date and limits. The window fetches the list when it opens and caches it in `%LOCALAPPDATA%\AgentSessions\models.json`; each run passes the exact id of the newest model in the chosen family, so what's shown is what runs.

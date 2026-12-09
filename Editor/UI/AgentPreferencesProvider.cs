@@ -40,38 +40,28 @@ namespace UnityAgent
             page.Add(file);
 
             page.Add(Heading("New sessions"));
+            // Names, versions and effort levels come from the Models API (fetched when the assistant window opens).
+            ModelCatalog.Refresh();
             MenuDropdown model = null, effort = null;
-            model = new MenuDropdown(() =>
+            model = new MenuDropdown(() => SessionPanel.ModelMenu(s.DefaultModel, line =>
             {
-                var list = new List<MenuEntry>();
-                for (int i = 0; i < AgentUserSettings.ModelAliases.Length; i++)
-                {
-                    var name = AgentUserSettings.ModelAliases[i];
-                    list.Add(new MenuEntry
-                    {
-                        Label = name, Tooltip = AgentUserSettings.ModelDescriptions[i], Checked = name == s.DefaultModel,
-                        Action = () => { s.defaultModel = name; s.Save(); model.Text = name; },
-                    });
-                }
-                return list;
-            }) { Text = s.DefaultModel };
-            page.Add(Row("Default model", "The model new sessions start with. Each session can change it later; the change applies from that point on. Shown with * in the session.", model));
+                s.defaultModel = line;
+                var efforts = ModelCatalog.EffortsFor(line);
+                if (!efforts.Contains(s.DefaultEffort) && efforts.Count > 0) s.defaultEffort = efforts.Contains(AgentUserSettings.BuiltInDefaultEffort) ? AgentUserSettings.BuiltInDefaultEffort : efforts[efforts.Count - 1];
+                s.Save();
+                model.Text = ModelCatalog.DisplayName(line);
+                effort.Text = ModelCatalog.Capitalize(s.DefaultEffort);
+            })) { Text = ModelCatalog.DisplayName(s.DefaultModel) };
+            page.Add(Row("Default model", "The model new sessions start with. Each session can change it later; the change applies from that point on. Marked \"(default)\" in the session's model menu.", model));
 
-            effort = new MenuDropdown(() =>
+            effort = new MenuDropdown(() => SessionPanel.EffortMenu(s.DefaultModel, s.DefaultEffort, e =>
             {
-                var list = new List<MenuEntry>();
-                for (int i = 0; i < AgentUserSettings.Efforts.Length; i++)
-                {
-                    var e = AgentUserSettings.Efforts[i];
-                    list.Add(new MenuEntry
-                    {
-                        Label = e, Tooltip = AgentUserSettings.EffortDescriptions[i], Checked = e == s.DefaultEffort,
-                        Action = () => { s.defaultEffort = e; s.Save(); effort.Text = e; },
-                    });
-                }
-                return list;
-            }) { Text = s.DefaultEffort };
-            page.Add(Row("Default effort", "How hard the model thinks. Higher is slower and costs more. Shown with * in the session.", effort));
+                s.defaultEffort = e;
+                s.Save();
+                effort.Text = ModelCatalog.Capitalize(e);
+            })) { Text = ModelCatalog.Capitalize(s.DefaultEffort) };
+            page.Add(Row("Default effort", "How hard the model thinks. Higher is slower and costs more. Marked \"(default)\" in the session's effort menu.", effort));
+            ModelCatalog.Changed += () => { model.Text = ModelCatalog.DisplayName(s.DefaultModel); };
 
             page.Add(Heading("Figures under questions and replies"));
             Toggle cost = null;

@@ -75,6 +75,26 @@ namespace UnityAgent
 
             m_View = View.None;
             m_Root.schedule.Execute(Tick).Every(500);
+
+            // Drag objects or assets anywhere into the window to attach them to the next message.
+            rootVisualElement.RegisterCallback<DragUpdatedEvent>(_ =>
+            {
+                if (m_Panel == null || !m_Panel.CanAcceptDrops || DragAndDrop.objectReferences.Length == 0) return;
+                DragAndDrop.visualMode = DragAndDropVisualMode.Link;
+                m_Panel.SetDropHighlight(true);
+            }, TrickleDown.TrickleDown);
+            rootVisualElement.RegisterCallback<DragPerformEvent>(_ =>
+            {
+                if (m_Panel == null || !m_Panel.CanAcceptDrops || DragAndDrop.objectReferences.Length == 0) return;
+                DragAndDrop.AcceptDrag();
+                m_Panel.SetDropHighlight(false);
+                m_Panel.AddAttached(DragAndDrop.objectReferences);
+            }, TrickleDown.TrickleDown);
+            rootVisualElement.RegisterCallback<DragLeaveEvent>(_ => m_Panel?.SetDropHighlight(false));
+            rootVisualElement.RegisterCallback<DragExitedEvent>(_ => m_Panel?.SetDropHighlight(false));
+
+            // Model names, versions and effort levels come from the Models API.
+            ModelCatalog.Refresh();
             Refresh();
         }
 
