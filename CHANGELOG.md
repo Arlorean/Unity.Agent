@@ -4,6 +4,15 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.3] - 2026-12-09
+
+### Fixed
+- Objects named in a reply without a link (for example a plain list of names from a scene query) now become links
+  with Hierarchy-icon buttons, when the name matches exactly one object in the open scenes. This also applies to
+  earlier replies. Names used by more than one object are left as text.
+- Every message now also asks the assistant to link what it mentions, and to return hierarchy paths from scene
+  queries so it can.
+
 ## [0.2.2] - 2026-12-09
 
 ### Fixed

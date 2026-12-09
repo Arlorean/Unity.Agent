@@ -20,10 +20,10 @@ This is for the person who looks after the tool (the "owner"). Teammates only ev
 In the project's `Packages/manifest.json`, add to `dependencies`:
 
 ```json
-"com.arlorean.unity-agent": "https://github.com/Arlorean/Unity.Agent.git#v0.2.2"
+"com.arlorean.unity-agent": "https://github.com/Arlorean/Unity.Agent.git#v0.2.3"
 ```
 
-Always **pin to a tag** (`#v0.2.2`). Without a tag, everyone gets whatever is on the default branch when their Unity resolves packages.
+Always **pin to a tag** (`#v0.2.3`). Without a tag, everyone gets whatever is on the default branch when their Unity resolves packages.
 
 ## 4. Project setup is automatic
 

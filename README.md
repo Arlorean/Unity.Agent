@@ -3,13 +3,13 @@
 **Install:** in Unity 6.6+, open **Window > Package Manager > + > Install package from git URL…** and paste:
 
 ```
-https://github.com/Arlorean/Unity.Agent.git#v0.2.2
+https://github.com/Arlorean/Unity.Agent.git#v0.2.3
 ```
 
 or add this line to `dependencies` in your project's `Packages/manifest.json`:
 
 ```json
-"com.arlorean.unity-agent": "https://github.com/Arlorean/Unity.Agent.git#v0.2.2"
+"com.arlorean.unity-agent": "https://github.com/Arlorean/Unity.Agent.git#v0.2.3"
 ```
 
 That's all: the project sets itself up. Open the assistant with the Claude button on the main toolbar, or **Tools > Unity Agent > Open**.

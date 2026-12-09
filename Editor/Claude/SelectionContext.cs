@@ -67,8 +67,13 @@ namespace UnityAgent
             "Commands: only single commands starting with `unity` are allowed (no variables, here-strings, pipes or chaining); " +
             "pass C# to `unity command script eval` inline as one quoted argument. Use Read/Glob/Grep for files.";
 
-        /// <summary>Short header sent with every message: the mode (it can change between messages) and the command rule.</summary>
-        public static string ModeLine(AssistantMode mode) => "[" + (mode == AssistantMode.DoIt ? DoItRule : AskRule) + " " + CommandRule + "]";
+        /// <summary>Sent with every message: replies must link what they mention so the user can click to select it.</summary>
+        public const string LinkRule =
+            "Links: write every scene object, component or asset you mention as a link, e.g. [Door_03](unity://object/Level01/Building_A/Door_03) " +
+            "or [Wall_Brick](unity://asset/Assets/Materials/Wall_Brick.mat); when you list scene objects with script eval, return their hierarchy paths so you can link them.";
+
+        /// <summary>Short header sent with every message: the mode (it can change between messages), the command rule and the link rule.</summary>
+        public static string ModeLine(AssistantMode mode) => "[" + (mode == AssistantMode.DoIt ? DoItRule : AskRule) + " " + CommandRule + " " + LinkRule + "]";
 
         public static bool HasItems(Snapshot s) => s != null && (s.Selected.Count > 0 || s.Attached.Any(g => g.Count > 0));
 

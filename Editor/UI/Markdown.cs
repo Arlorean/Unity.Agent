@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -397,6 +398,52 @@ namespace UnityAgent
             while ((pos = text.IndexOf(term, pos, StringComparison.OrdinalIgnoreCase)) >= 0) { n++; pos += term.Length; }
             return n;
         }
+
+        // ---------------- linking known object names ----------------
+
+        // Text that must not be touched: code blocks, inline code, existing links, URLs.
+        static readonly Regex s_Protected = new Regex(
+            @"(?<fence>```[\s\S]*?(```|$))|(?<code>`[^`\n]+`)|(?<link>\[[^\]\n]*\]\([^)\n]*\))|(?<url>https?://\S+)",
+            RegexOptions.Compiled);
+
+        /// <summary>
+        /// Turns mentions of known scene objects into links: a whole-word, case-sensitive match of a name in
+        /// <paramref name="nameToPath"/> (Scene/Parent/Child), in plain text or as the whole of an inline code span.
+        /// Existing links, code blocks and URLs are left alone. The visible text doesn't change.
+        /// </summary>
+        public static string LinkKnownNames(string markdown, IReadOnlyDictionary<string, string> nameToPath)
+        {
+            if (string.IsNullOrEmpty(markdown) || nameToPath == null || nameToPath.Count == 0) return markdown;
+            // Only names that occur in this text (cheap), longest first so "Door_10" wins over "Door_1".
+            var present = new List<string>();
+            foreach (var kv in nameToPath)
+                if (kv.Key.Length >= 3 && markdown.IndexOf(kv.Key, StringComparison.Ordinal) >= 0) present.Add(kv.Key);
+            if (present.Count == 0) return markdown;
+            present.Sort((a, b) => b.Length.CompareTo(a.Length));
+            var names = new Regex(@"(?<![\w])(" + string.Join("|", present.ConvertAll(Regex.Escape)) + @")(?![\w])");
+
+            string Link(string name) => "[" + name + "](unity://object/" + EncodePath(nameToPath[name]) + ")";
+
+            var sb = new StringBuilder();
+            int last = 0;
+            foreach (Match m in s_Protected.Matches(markdown))
+            {
+                sb.Append(names.Replace(markdown.Substring(last, m.Index - last), x => Link(x.Value)));
+                if (m.Groups["code"].Success)
+                {
+                    var inner = m.Value.Substring(1, m.Value.Length - 2).Trim();
+                    sb.Append(nameToPath.ContainsKey(inner) ? Link(inner) : m.Value);
+                }
+                else sb.Append(m.Value);
+                last = m.Index + m.Length;
+            }
+            sb.Append(names.Replace(markdown.Substring(last), x => Link(x.Value)));
+            return sb.ToString();
+        }
+
+        /// <summary>Escapes each path segment so spaces and brackets survive inside a Markdown link address.</summary>
+        public static string EncodePath(string path) =>
+            string.Join("/", (path ?? "").Split('/').Select(Uri.EscapeDataString));
 
         /// <summary>Every link in a reply, in order of appearance, without duplicates.</summary>
         public static List<MdLink> CollectLinks(string markdown)

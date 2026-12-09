@@ -46,6 +46,8 @@ namespace UnityAgent
                 m_Style.CodeColor = "#8A4B00";
             }
             AddToClassList("ua-markdown");
+            // Names of objects in the open scenes become links even when the reply didn't link them.
+            markdown = Markdown.LinkKnownNames(markdown, SceneObjectIndex.UniqueNames);
             foreach (var block in Markdown.Parse(markdown)) Add(Build(block));
             AddButtons();
         }
@@ -227,6 +229,64 @@ namespace UnityAgent
             b.RegisterCallback<PointerEnterEvent>(_ => EditorLinks.Hover(link));
             b.RegisterCallback<PointerLeaveEvent>(_ => EditorLinks.Unhover());
             return b;
+        }
+    }
+
+    /// <summary>
+    /// Names of the GameObjects in the open scenes (and the prefab being edited) that occur exactly once, mapped to
+    /// their hierarchy paths, so replies can link them. Rebuilt lazily when the hierarchy changes.
+    /// </summary>
+    [InitializeOnLoad]
+    public static class SceneObjectIndex
+    {
+        const int MaxObjects = 50000;
+        static Dictionary<string, string> s_Unique;
+
+        static SceneObjectIndex()
+        {
+            EditorApplication.hierarchyChanged += () => s_Unique = null;
+            UnityEditor.SceneManagement.EditorSceneManager.sceneOpened += (_, __) => s_Unique = null;
+            UnityEditor.SceneManagement.EditorSceneManager.sceneClosed += _ => s_Unique = null;
+        }
+
+        public static IReadOnlyDictionary<string, string> UniqueNames
+        {
+            get
+            {
+                if (s_Unique == null) s_Unique = Build();
+                return s_Unique;
+            }
+        }
+
+        static Dictionary<string, string> Build()
+        {
+            var paths = new Dictionary<string, string>(StringComparer.Ordinal);
+            var duplicates = new HashSet<string>(StringComparer.Ordinal);
+            int count = 0;
+            void Add(GameObject root)
+            {
+                foreach (var t in root.GetComponentsInChildren<Transform>(true))
+                {
+                    if (++count > MaxObjects) return;
+                    var name = t.name;
+                    if (name.Length < 3 || duplicates.Contains(name)) continue;
+                    if (paths.ContainsKey(name)) { paths.Remove(name); duplicates.Add(name); continue; }
+                    paths[name] = SelectionContext.HierarchyPath(t);
+                }
+            }
+            try
+            {
+                for (int i = 0; i < SceneManager.sceneCount; i++)
+                {
+                    var scene = SceneManager.GetSceneAt(i);
+                    if (!scene.isLoaded) continue;
+                    foreach (var root in scene.GetRootGameObjects()) Add(root);
+                }
+                var stage = UnityEditor.SceneManagement.PrefabStageUtility.GetCurrentPrefabStage();
+                if (stage != null) Add(stage.prefabContentsRoot);
+            }
+            catch (Exception ex) { AssistantLog.Warn("Couldn't index scene objects: " + ex.Message); }
+            return paths;
         }
     }
 
