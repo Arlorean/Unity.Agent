@@ -24,8 +24,16 @@ All notable changes to this package are documented here. The format follows
 - The current selection is sent only when something is selected, and shown under the question.
 - Claude icon for the window, and an icon-only main toolbar button.
 
+- Project chooser (by Player Settings Product Name, with the path as tooltip); inline rename (F2 or click a selected row); new folders start in rename.
+- Prompt area is resizable; Ctrl+Enter adds a new line; Ask/Do it, model and effort sit just above it, showing the actual model and effort with * for the default.
+- Do it actions and deletions confirm with a small menu at the click point instead of a dialog.
+- The toolbar button is turned on automatically the first time.
+- The old single conversation (0.1) is imported as a session.
+
 ### Changed
 - "Conversation" is now "session" throughout.
+- All windows and settings pages use UI Toolkit (dropdown items have tooltips).
+- New sessions always use an explicit model and effort (defaults: opus, high). Cost display is a separate setting, off by default. The project-level model override is gone (each person sets a default).
 
 ## [0.1.0] - 2026-12-09
 

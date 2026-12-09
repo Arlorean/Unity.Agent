@@ -52,9 +52,11 @@ namespace UnityAgent
             return tool + "-" + s + "-" + hash;
         }
 
-        public static ProjectRecord EnsureProject(string tool, string name, string path, string toolVersion)
+        /// <param name="idName">Stable name used in the id (the project folder name).</param>
+        /// <param name="name">Display name (for Unity, Player Settings > Product Name); may change freely.</param>
+        public static ProjectRecord EnsureProject(string tool, string idName, string name, string path, string toolVersion)
         {
-            var id = ProjectIdFor(tool, name, path);
+            var id = ProjectIdFor(tool, idName, path);
             var p = LoadProject(id);
             bool changed = false;
             if (p == null)

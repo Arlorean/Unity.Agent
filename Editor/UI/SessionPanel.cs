@@ -9,22 +9,24 @@ using UnityEngine.UIElements;
 namespace UnityAgent
 {
     /// <summary>
-    /// Right pane: one session. Header with mode, model and effort (changes apply from the next message),
-    /// a find bar while searching, the history as question/reply blocks coloured by mode, and the composer.
+    /// Right pane: one session. Title and find bar at the top, the history as question/reply blocks
+    /// coloured by mode, and a resizable prompt area at the bottom with the settings for the next
+    /// message (Ask / Do it, model, effort) just above it.
     /// </summary>
     public class SessionPanel : VisualElement
     {
+        /// <summary>Smallest height of the prompt area (settings row + three lines of text).</summary>
+        public const float MinComposerHeight = 96;
+
         readonly Label m_Title;
-        readonly Button m_Ask, m_DoIt, m_Stop;
-        readonly DropdownField m_Model, m_Effort;
         readonly VisualElement m_FindBar;
         readonly Label m_FindLabel;
-        readonly Label m_DoItWarning;
         readonly ScrollView m_Transcript;
-        readonly TextField m_Input;
-        readonly Button m_Send;
-        readonly Label m_Footer;
         readonly Label m_ReadOnly;
+        readonly Button m_Ask, m_DoIt, m_Stop, m_Send;
+        readonly Label m_DoItHint;
+        readonly MenuDropdown m_Model, m_Effort;
+        readonly TextField m_Input;
 
         SessionRecord m_Session;
         SearchHit m_Hit;
@@ -42,59 +44,14 @@ namespace UnityAgent
 
         public SessionRecord Session => m_Session;
 
-        static readonly List<string> s_ModelChoices = new List<string> { "Default model", "fable", "opus", "sonnet", "haiku" };
-        static readonly List<string> s_EffortChoices = new List<string> { "Default effort", "low", "medium", "high", "xhigh", "max" };
-
         public SessionPanel()
         {
             AddToClassList("ua-session-panel");
 
-            // Header.
-            var header = new VisualElement();
-            header.AddToClassList("ua-session-header");
             m_Title = new Label();
             m_Title.AddToClassList("ua-session-title");
-            header.Add(m_Title);
+            Add(m_Title);
 
-            var controls = new VisualElement();
-            controls.AddToClassList("ua-session-controls");
-            var toggle = new VisualElement();
-            toggle.AddToClassList("ua-mode-toggle");
-            m_Ask = ModeButton("Ask", "scenevis_visible_hover", "Ask: the assistant looks, explains and selects. It won't change your project.", SessionSchema.ModeAsk);
-            m_DoIt = ModeButton("Do it", "editicon.sml", "Do it: the assistant can also change files, scenes and assets.", SessionSchema.ModeDoIt);
-            toggle.Add(m_Ask);
-            toggle.Add(m_DoIt);
-            controls.Add(toggle);
-
-            m_Model = new DropdownField(s_ModelChoices, 0) { tooltip = "Model for this session, from the next message on" };
-            m_Model.AddToClassList("ua-model");
-            m_Model.RegisterValueChangedCallback(e =>
-            {
-                if (m_Session == null) return;
-                SessionRunner.ChangeSettings(m_Session, null, e.newValue == s_ModelChoices[0] ? "" : e.newValue, null);
-            });
-            controls.Add(m_Model);
-            m_Effort = new DropdownField(s_EffortChoices, 0) { tooltip = "Reasoning effort for this session, from the next message on" };
-            m_Effort.AddToClassList("ua-effort");
-            m_Effort.RegisterValueChangedCallback(e =>
-            {
-                if (m_Session == null) return;
-                SessionRunner.ChangeSettings(m_Session, null, null, e.newValue == s_EffortChoices[0] ? "" : e.newValue);
-            });
-            controls.Add(m_Effort);
-            var spacer = new VisualElement();
-            spacer.AddToClassList("ua-spacer");
-            controls.Add(spacer);
-            m_Stop = new Button(() => SessionRunner.Stop(m_Session)) { text = "Stop", tooltip = "Stop the current answer" };
-            controls.Add(m_Stop);
-            header.Add(controls);
-            Add(header);
-
-            m_DoItWarning = new Label("Do it mode: the assistant can change your project. You can undo with Ctrl+Z, or ask " + AssistantPaths.SupportContact + " to revert it in git.");
-            m_DoItWarning.AddToClassList("ua-doit-warning");
-            Add(m_DoItWarning);
-
-            // Find bar.
             m_FindBar = new VisualElement();
             m_FindBar.AddToClassList("ua-find-bar");
             m_FindLabel = new Label();
@@ -104,35 +61,85 @@ namespace UnityAgent
             m_FindBar.Add(new Button(() => StepRequested?.Invoke(1)) { text = "Next ›", tooltip = "Next match (Enter in the search box)" });
             Add(m_FindBar);
 
+            // History above, prompt below, with a draggable divider. The prompt area can grow but not shrink below its minimum.
+            var split = new TwoPaneSplitView(1, MinComposerHeight, TwoPaneSplitViewOrientation.Vertical);
+            split.AddToClassList("ua-session-split");
+            split.viewDataKey = "UnityAgent.SessionSplit";
+            Add(split);
+
+            var top = new VisualElement();
+            top.AddToClassList("ua-session-top");
             m_Transcript = new ScrollView(ScrollViewMode.Vertical);
             m_Transcript.AddToClassList("ua-transcript");
-            Add(m_Transcript);
-
+            top.Add(m_Transcript);
             m_ReadOnly = new Label();
             m_ReadOnly.AddToClassList("ua-readonly");
-            Add(m_ReadOnly);
+            top.Add(m_ReadOnly);
+            split.Add(top);
 
             var composer = new VisualElement();
             composer.AddToClassList("ua-composer");
-            m_Input = new TextField { multiline = true };
-            m_Input.AddToClassList("ua-input");
-            m_Input.RegisterCallback<KeyDownEvent>(OnInputKeyDown, TrickleDown.TrickleDown);
-            composer.Add(m_Input);
-            m_Send = new Button(SendFromInput) { text = "Send", tooltip = "Send (Enter). Shift+Enter adds a new line." };
-            m_Send.AddToClassList("ua-primary");
-            m_Send.AddToClassList("ua-send");
-            composer.Add(m_Send);
-            Add(composer);
+            composer.style.minHeight = MinComposerHeight;
+            split.Add(composer);
 
-            m_Footer = new Label("Uses the studio's Claude account");
-            m_Footer.AddToClassList("ua-footer");
-            Add(m_Footer);
+            // Settings for the next message.
+            var controls = new VisualElement();
+            controls.AddToClassList("ua-composer-controls");
+            var toggle = new VisualElement();
+            toggle.AddToClassList("ua-mode-toggle");
+            m_Ask = ModeButton("Ask", "scenevis_visible_hover", "Ask: the assistant looks, explains and selects. It won't change your project.", SessionSchema.ModeAsk);
+            m_DoIt = ModeButton("Do it", "editicon.sml", "Do it: the assistant can also change files, scenes and assets. You can undo with Ctrl+Z, or ask " + AssistantPaths.SupportContact + " to revert it in git.", SessionSchema.ModeDoIt);
+            toggle.Add(m_Ask);
+            toggle.Add(m_DoIt);
+            controls.Add(toggle);
+            m_DoItHint = new Label("Can change your project · Ctrl+Z to undo");
+            m_DoItHint.AddToClassList("ua-doit-hint");
+            m_DoItHint.tooltip = "Do it mode: the assistant can change your project. You can undo with Ctrl+Z, or ask " + AssistantPaths.SupportContact + " to revert it in git.";
+            controls.Add(m_DoItHint);
+            var spacer = new VisualElement();
+            spacer.AddToClassList("ua-spacer");
+            controls.Add(spacer);
+            m_Model = new MenuDropdown(ModelEntries) { tooltip = "Model for the next message (* = your default)" };
+            m_Model.AddToClassList("ua-model");
+            controls.Add(m_Model);
+            m_Effort = new MenuDropdown(EffortEntries) { tooltip = "Reasoning effort for the next message (* = your default)" };
+            m_Effort.AddToClassList("ua-effort");
+            controls.Add(m_Effort);
+            composer.Add(controls);
+
+            var inputRow = new VisualElement();
+            inputRow.AddToClassList("ua-input-row");
+            m_Input = new TextField { multiline = true, verticalScrollerVisibility = ScrollerVisibility.Auto };
+            m_Input.AddToClassList("ua-input");
+            m_Input.tooltip = "Enter sends. Shift+Enter or Ctrl+Enter adds a new line.";
+            m_Input.RegisterCallback<KeyDownEvent>(OnInputKeyDown, TrickleDown.TrickleDown);
+            inputRow.Add(m_Input);
+            var buttons = new VisualElement();
+            buttons.AddToClassList("ua-input-buttons");
+            m_Send = new Button(SendFromInput) { text = "Send", tooltip = "Send (Enter)" };
+            m_Send.AddToClassList("ua-primary");
+            buttons.Add(m_Send);
+            m_Stop = new Button(() => SessionRunner.Stop(m_Session)) { text = "Stop", tooltip = "Stop the current answer" };
+            buttons.Add(m_Stop);
+            inputRow.Add(buttons);
+            composer.Add(inputRow);
 
             SessionRunner.SessionChanged += OnSessionChanged;
-            AgentUserSettings.Changed += () => { m_Blocks.Clear(); m_Transcript.Clear(); MarkDirty(); };
-            RegisterCallback<DetachFromPanelEvent>(_ => SessionRunner.SessionChanged -= OnSessionChanged);
+            AgentUserSettings.Changed += OnSettingsChanged;
+            RegisterCallback<DetachFromPanelEvent>(_ =>
+            {
+                SessionRunner.SessionChanged -= OnSessionChanged;
+                AgentUserSettings.Changed -= OnSettingsChanged;
+            });
             schedule.Execute(() => { if (m_Dirty) Render(); }).Every(100);
             schedule.Execute(AnimateThinking).Every(300);
+        }
+
+        void OnSettingsChanged()
+        {
+            m_Blocks.Clear();
+            m_Transcript.Clear();
+            MarkDirty();
         }
 
         Button ModeButton(string text, string icon, string tooltip, string mode)
@@ -150,6 +157,57 @@ namespace UnityAgent
             if (m_Session == null) return;
             SessionRunner.ChangeSettings(m_Session, mode, null, null);
         }
+
+        // ---------------- model / effort menus ----------------
+
+        static string Starred(string value, string defaultValue) => value + (string.Equals(value, defaultValue, StringComparison.OrdinalIgnoreCase) ? "*" : "");
+
+        List<MenuEntry> ModelEntries()
+        {
+            var user = AgentUserSettings.Instance;
+            var current = SessionRunner.EffectiveModel(m_Session);
+            var list = new List<MenuEntry>();
+            var names = AgentUserSettings.ModelAliases.ToList();
+            if (!names.Contains(current)) names.Add(current);
+            foreach (var name in names)
+            {
+                int i = Array.IndexOf(AgentUserSettings.ModelAliases, name);
+                var n = name;
+                list.Add(new MenuEntry
+                {
+                    Label = Starred(name, user.DefaultModel),
+                    Tooltip = (i >= 0 ? AgentUserSettings.ModelDescriptions[i] : name) + (string.Equals(name, user.DefaultModel, StringComparison.OrdinalIgnoreCase) ? "\n* Your default for new sessions (Preferences > Unity Agent)" : ""),
+                    Checked = string.Equals(name, current, StringComparison.OrdinalIgnoreCase),
+                    Action = () => SessionRunner.ChangeSettings(m_Session, null, n, null),
+                });
+            }
+            list.Add(MenuEntry.Line());
+            list.Add(new MenuEntry { Label = "Change default…", Tooltip = "Default model and effort for new sessions", Action = () => SettingsService.OpenUserPreferences(AgentPreferencesProvider.Path) });
+            return list;
+        }
+
+        List<MenuEntry> EffortEntries()
+        {
+            var user = AgentUserSettings.Instance;
+            var current = SessionRunner.EffectiveEffort(m_Session);
+            var list = new List<MenuEntry>();
+            for (int i = 0; i < AgentUserSettings.Efforts.Length; i++)
+            {
+                var e = AgentUserSettings.Efforts[i];
+                list.Add(new MenuEntry
+                {
+                    Label = Starred(e, user.DefaultEffort),
+                    Tooltip = AgentUserSettings.EffortDescriptions[i] + (e == user.DefaultEffort ? "\n* Your default for new sessions (Preferences > Unity Agent)" : ""),
+                    Checked = e == current,
+                    Action = () => SessionRunner.ChangeSettings(m_Session, null, null, e),
+                });
+            }
+            list.Add(MenuEntry.Line());
+            list.Add(new MenuEntry { Label = "Change default…", Tooltip = "Default model and effort for new sessions", Action = () => SettingsService.OpenUserPreferences(AgentPreferencesProvider.Path) });
+            return list;
+        }
+
+        // ---------------- showing ----------------
 
         public void ShowSession(SessionRecord s, SearchHit hit)
         {
@@ -193,10 +251,25 @@ namespace UnityAgent
         void OnInputKeyDown(KeyDownEvent e)
         {
             bool enter = e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter || e.character == '\n' || e.character == '\r';
-            if (!enter || e.shiftKey) return;
-            if (e.keyCode != KeyCode.None) SendFromInput();
+            if (!enter) return;
+            if (e.shiftKey || e.ctrlKey || e.commandKey)
+            {
+                // New line. Insert it ourselves so Shift+Enter and Ctrl+Enter behave the same.
+                if (e.keyCode != KeyCode.None) InsertNewLine();
+            }
+            else if (e.keyCode != KeyCode.None) SendFromInput();
             e.StopImmediatePropagation();
             m_Input.focusController?.IgnoreEvent(e);
+        }
+
+        void InsertNewLine()
+        {
+            var text = m_Input.value ?? "";
+            var sel = m_Input.textSelection;
+            int a = Mathf.Clamp(Mathf.Min(sel.cursorIndex, sel.selectIndex), 0, text.Length);
+            int b = Mathf.Clamp(Mathf.Max(sel.cursorIndex, sel.selectIndex), 0, text.Length);
+            m_Input.value = text.Substring(0, a) + "\n" + text.Substring(b);
+            m_Input.textSelection.SelectRange(a + 1, a + 1);
         }
 
         void SendFromInput()
@@ -217,26 +290,26 @@ namespace UnityAgent
             ScrollToBottom();
         }
 
-        /// <summary>A Do it action from a reply: confirm, switch to Do it and send the instruction.</summary>
-        void RunDoIt(MdLink action)
+        /// <summary>A Do it action from a reply: a small confirm menu where it was clicked, then switch to Do it and send it.</summary>
+        void RunDoIt(MdLink action, Vector2 worldPosition)
         {
             if (m_Session == null) return;
-            if (!SessionRunner.CanSend(m_Session, out var reason))
+            string problem = null;
+            if (!SessionRunner.CanSend(m_Session, out var reason)) problem = reason;
+            else if (!AssistantSettings.Instance.offerDoItMode) problem = "Do it mode is switched off for this project.";
+            if (problem != null)
             {
-                EditorUtility.DisplayDialog("Do it", reason, "OK");
+                PopupMenu.ShowAt(this, worldPosition, new List<MenuEntry> { new MenuEntry { Label = problem, Enabled = false } });
                 return;
             }
-            if (!AssistantSettings.Instance.offerDoItMode)
-            {
-                EditorUtility.DisplayDialog("Do it", "Do it mode is switched off for this project.", "OK");
-                return;
-            }
-            if (!EditorUtility.DisplayDialog("Let the assistant change your project?",
-                    action.Target + "\n\nThis switches the session to Do it mode. You can undo with Ctrl+Z, or ask " + AssistantPaths.SupportContact + " to revert it in git.",
-                    "Do it", "Cancel"))
-                return;
-            SessionRunner.ChangeSettings(m_Session, SessionSchema.ModeDoIt, null, null);
-            Send(action.Target);
+            PopupMenu.Confirm(this, worldPosition,
+                action.Target,
+                "Confirm Do it",
+                () =>
+                {
+                    SessionRunner.ChangeSettings(m_Session, SessionSchema.ModeDoIt, null, null);
+                    Send(action.Target);
+                });
         }
 
         // ---------------- rendering ----------------
@@ -247,6 +320,7 @@ namespace UnityAgent
             var s = m_Session;
             bool has = s != null;
             m_Title.text = has ? s.DisplayTitle : "No session selected";
+            m_Title.tooltip = has ? s.DisplayTitle : "";
             var user = AgentUserSettings.Instance;
             var project = AssistantSettings.Instance;
 
@@ -258,19 +332,23 @@ namespace UnityAgent
             m_Ask.EnableInClassList("ua-selected", has && !doIt);
             m_DoIt.EnableInClassList("ua-selected", doIt);
             m_DoIt.style.display = project.offerDoItMode ? DisplayStyle.Flex : DisplayStyle.None;
+            m_DoItHint.style.display = doIt ? DisplayStyle.Flex : DisplayStyle.None;
             m_Ask.SetEnabled(has && own && !running);
             m_DoIt.SetEnabled(has && own && !running);
             m_Model.SetEnabled(has && own);
             m_Effort.SetEnabled(has && own);
+            if (has)
+            {
+                m_Model.Text = Starred(SessionRunner.EffectiveModel(s), user.DefaultModel);
+                m_Effort.Text = Starred(SessionRunner.EffectiveEffort(s), user.DefaultEffort);
+            }
+            m_Send.style.display = running ? DisplayStyle.None : DisplayStyle.Flex;
             m_Stop.style.display = running ? DisplayStyle.Flex : DisplayStyle.None;
-            m_Model.SetValueWithoutNotify(has && !string.IsNullOrEmpty(s.model) ? EnsureChoice(m_Model, s.model) : s_ModelChoices[0]);
-            m_Effort.SetValueWithoutNotify(has && !string.IsNullOrEmpty(s.effort) ? s.effort : s_EffortChoices[0]);
-
-            m_Send.SetEnabled(has && own && !running);
+            m_Send.SetEnabled(has && own);
             m_Input.SetEnabled(has && own);
-            m_ReadOnly.text = !has ? "" : own ? "" : "This session belongs to another project (" + (SessionCatalog.Project(s.projectId)?.name ?? "?") + "). Open that project in Unity to continue it.";
+            m_ReadOnly.text = !has || own ? "" : "This session belongs to another project (" + (SessionCatalog.Project(s.projectId)?.name ?? "?") + "). Open that project in Unity to continue it.";
+            m_ReadOnly.tooltip = !has || own ? "" : SessionCatalog.Project(s.projectId)?.path ?? "";
             m_ReadOnly.style.display = has && !own ? DisplayStyle.Flex : DisplayStyle.None;
-            m_Footer.text = "Uses the studio's Claude account" + (has ? " · " + SessionRunner.DescribeSettings(s) : "");
 
             if (!has)
             {
@@ -304,7 +382,7 @@ namespace UnityAgent
                 var sig = Signature(s, groups[g], running && g == groups.Count - 1, user);
                 if (g < m_Blocks.Count && m_Blocks[g].signature == sig)
                 {
-                    RegisterItems(groups[g], m_Blocks[g].element);
+                    RegisterItems(m_Blocks[g].element);
                     continue;
                 }
                 var element = BuildGroup(s, groups[g], running && g == groups.Count - 1, user);
@@ -335,17 +413,10 @@ namespace UnityAgent
             else if (running && nearBottom) ScrollToBottom();
         }
 
-        static string EnsureChoice(DropdownField field, string value)
-        {
-            if (!field.choices.Contains(value)) field.choices = new List<string>(field.choices) { value };
-            return value;
-        }
-
         void ScrollToBottom() => m_Transcript.schedule.Execute(() => m_Transcript.scrollOffset = new Vector2(0, float.MaxValue)).StartingIn(20);
 
-        void RegisterItems(List<int> group, VisualElement block)
+        void RegisterItems(VisualElement block)
         {
-            // Item elements are tagged with their index when built.
             block.Query<VisualElement>(className: "ua-item").ForEach(e => { if (e.userData is int i) m_ItemElements[i] = e; });
         }
 
@@ -385,7 +456,7 @@ namespace UnityAgent
                 if (item.stats != null) sb.Append(item.stats.outputTokens).Append(',').Append(item.stats.apiMs).Append(';');
                 if (m_Hit != null && m_Hit.ItemIndex == i) sb.Append("hit").Append(m_Hit.MatchInItem).Append(m_Hit.Term);
             }
-            sb.Append(running).Append(user.showStats).Append(m_Hit?.Term);
+            sb.Append(running).Append(user.showStats).Append(user.showCost).Append(m_Hit?.Term);
             return sb.ToString();
         }
 
@@ -418,7 +489,7 @@ namespace UnityAgent
             q.style.backgroundColor = AgentUserSettings.ParseColor(doIt ? colors.questionDoIt : colors.questionAsk, new Color(0.24f, 0.56f, 0.85f, 0.2f));
             var qHead = new VisualElement();
             qHead.AddToClassList("ua-block-head");
-            qHead.Add(new Image { image = SessionTreePane.IconTex(doIt ? "editicon.sml" : "scenevis_visible_hover") });
+            qHead.Add(new Image { image = SessionTreePane.IconTex(doIt ? "editicon.sml" : "scenevis_visible_hover"), tooltip = doIt ? "Asked in Do it mode" : "Asked in Ask mode" });
             var qText = new Label(Markdown.EscapeAndMarkPlain(first.text, HighlightFor(group[0]), CurrentMatchFor(group[0]))) { enableRichText = true };
             qText.AddToClassList("ua-question-text");
             qText.selection.isSelectable = true;
@@ -456,8 +527,7 @@ namespace UnityAgent
             for (int k = 1; k < group.Count; k++)
             {
                 var idx = group[k];
-                var item = s.items[idx];
-                var element = BuildReplyItem(item, idx);
+                var element = BuildReplyItem(s.items[idx], idx);
                 if (element == null) continue;
                 element.AddToClassList("ua-item");
                 element.userData = idx;
@@ -471,9 +541,9 @@ namespace UnityAgent
                 reply.Add(thinking);
                 anyReply = true;
             }
-            if (user.showStats && first.stats != null && first.stats.HasData) reply.Add(Stats(ReplyStats(first)));
+            if (user.showStats && first.stats != null && first.stats.HasData) reply.Add(Stats(ReplyStats(first, user.showCost)));
             if (anyReply) turn.Add(reply);
-            RegisterItems(group, turn);
+            RegisterItems(turn);
             return turn;
         }
 
@@ -535,7 +605,7 @@ namespace UnityAgent
             if (!string.IsNullOrEmpty(item.details))
             {
                 var details = item.details;
-                row.Add(new Button(() => EditorGUIUtility.systemCopyBuffer = details) { text = "Copy details" });
+                row.Add(new Button(() => EditorGUIUtility.systemCopyBuffer = details) { text = "Copy details", tooltip = "Copy the technical details, to send to " + AssistantPaths.SupportContact });
             }
             box.Add(row);
             return box;
@@ -554,7 +624,7 @@ namespace UnityAgent
             var t = SessionSchema.ParseTime(q.time);
             if (t != DateTime.MinValue) parts.Add(t.ToLocalTime().ToString(t.ToLocalTime().Date == DateTime.Today ? "HH:mm" : "d MMM HH:mm", CultureInfo.CurrentCulture));
             parts.Add(q.mode == SessionSchema.ModeDoIt ? "Do it" : "Ask");
-            parts.Add(string.IsNullOrEmpty(q.model) ? "default model" : q.model);
+            if (!string.IsNullOrEmpty(q.model)) parts.Add(q.model);
             if (!string.IsNullOrEmpty(q.effort)) parts.Add(q.effort + " effort");
             if (q.stats != null && q.stats.inputTokens >= 0)
             {
@@ -564,7 +634,7 @@ namespace UnityAgent
             return string.Join(" · ", parts);
         }
 
-        static string ReplyStats(SessionItem q)
+        static string ReplyStats(SessionItem q, bool showCost)
         {
             var st = q.stats;
             var parts = new List<string>();
@@ -572,7 +642,7 @@ namespace UnityAgent
             if (st.durationMs >= 0) parts.Add("total " + (st.durationMs / 1000.0).ToString("0.0", CultureInfo.InvariantCulture) + "s");
             if (st.outputTokens >= 0) parts.Add(Markdown.FormatTokens(st.outputTokens) + " tokens out");
             if (st.agentTurns > 1) parts.Add(st.agentTurns + " steps");
-            if (st.costUsd >= 0) parts.Add("$" + st.costUsd.ToString("0.0000", CultureInfo.InvariantCulture));
+            if (showCost && st.costUsd >= 0) parts.Add("$" + st.costUsd.ToString("0.0000", CultureInfo.InvariantCulture));
             if (!string.IsNullOrEmpty(q.outcome) && q.outcome != "complete" && q.outcome != "running") parts.Add(q.outcome);
             return string.Join(" · ", parts);
         }

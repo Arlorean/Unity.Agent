@@ -22,16 +22,45 @@ namespace UnityAgent
     public class AgentUserSettings
     {
         public int schema = SessionSchema.Version;
-        /// <summary>Model for new sessions: an alias (fable, opus, sonnet, haiku), a full name, or empty for the agent's default.</summary>
-        public string defaultModel = "";
-        /// <summary>Effort for new sessions: low, medium, high, xhigh, max, or empty for the default.</summary>
-        public string defaultEffort = "";
+        /// <summary>Model for new sessions: an alias (fable, opus, sonnet, haiku) or a full name.</summary>
+        public string defaultModel = BuiltInDefaultModel;
+        /// <summary>Effort for new sessions: low, medium, high, xhigh or max.</summary>
+        public string defaultEffort = BuiltInDefaultEffort;
         /// <summary>Show time and token figures under each question and reply.</summary>
         public bool showStats = true;
+        /// <summary>Also show the cost of each answer (off by default).</summary>
+        public bool showCost;
         public BlockColors colors = new BlockColors();
 
-        public static readonly string[] Efforts = { "", "low", "medium", "high", "xhigh", "max" };
-        public static readonly string[] ModelAliases = { "", "fable", "opus", "sonnet", "haiku" };
+        /// <summary>Claude Code's own default model for API keys (observed: claude-opus-5-5).</summary>
+        public const string BuiltInDefaultModel = "opus";
+        /// <summary>The API's default effort.</summary>
+        public const string BuiltInDefaultEffort = "high";
+
+        public static readonly string[] Efforts = { "low", "medium", "high", "xhigh", "max" };
+        public static readonly string[] ModelAliases = { "fable", "opus", "sonnet", "haiku" };
+
+        public static readonly string[] ModelDescriptions =
+        {
+            "Fable: Claude Fable 5.2",
+            "Opus: most capable for hard questions; slower and costs more",
+            "Sonnet: balanced speed, ability and cost",
+            "Haiku: fastest and cheapest; fine for simple look-ups",
+        };
+
+        public static readonly string[] EffortDescriptions =
+        {
+            "Low: quickest answers, least thinking",
+            "Medium: a bit more thinking",
+            "High: careful thinking (the usual default)",
+            "Extra high: more thorough; slower and costs more",
+            "Max: as thorough as possible; slowest",
+        };
+
+        /// <summary>The default model to use (never empty).</summary>
+        public string DefaultModel => string.IsNullOrWhiteSpace(defaultModel) ? BuiltInDefaultModel : defaultModel.Trim();
+        /// <summary>The default effort to use (never empty).</summary>
+        public string DefaultEffort => IsValidEffort(defaultEffort) && !string.IsNullOrEmpty(defaultEffort) ? defaultEffort : BuiltInDefaultEffort;
 
         static AgentUserSettings s_Instance;
         static DateTime s_Stamp;
@@ -62,7 +91,7 @@ namespace UnityAgent
             Changed?.Invoke();
         }
 
-        public static bool IsValidEffort(string e) => Array.IndexOf(Efforts, e ?? "") >= 0;
+        public static bool IsValidEffort(string e) => string.IsNullOrEmpty(e) || Array.IndexOf(Efforts, e) >= 0;
 
         public static Color ParseColor(string hex, Color fallback) =>
             !string.IsNullOrEmpty(hex) && ColorUtility.TryParseHtmlString(hex, out var c) ? c : fallback;

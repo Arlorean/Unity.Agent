@@ -1,58 +1,59 @@
 using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace UnityAgent
 {
-    /// <summary>Project Settings > Unity Agent. Stored in ProjectSettings/UnityAgent.json and shared with the team.</summary>
+    /// <summary>Project Settings > Unity Agent (UI Toolkit). Stored in ProjectSettings/UnityAgent.json and shared with the team.</summary>
     static class AssistantSettingsProvider
     {
+        const string UssPath = "Packages/" + AssistantPaths.PackageName + "/Editor/UI/AssistantWindow.uss";
+
         [SettingsProvider]
-        public static SettingsProvider Create()
+        public static SettingsProvider Create() => new SettingsProvider("Project/" + AssistantPaths.DisplayName, SettingsScope.Project)
         {
-            return new SettingsProvider("Project/" + AssistantPaths.DisplayName, SettingsScope.Project)
-            {
-                label = AssistantPaths.DisplayName,
-                keywords = new HashSet<string>(new[] { "AI", "Claude", "assistant", "agent", "model" }),
-                guiHandler = _ => Draw(),
-            };
-        }
+            label = AssistantPaths.DisplayName,
+            keywords = new HashSet<string>(new[] { "AI", "Claude", "assistant", "agent", "turns", "Do it" }),
+            activateHandler = (_, root) => Build(root),
+        };
 
-        static void Draw()
+        static void Build(VisualElement root)
         {
+            var style = AssetDatabase.LoadAssetAtPath<StyleSheet>(UssPath);
+            if (style != null) root.styleSheets.Add(style);
+            var page = new ScrollView();
+            page.AddToClassList("ua-settings-page");
+            root.Add(page);
+
             var s = AssistantSettings.Instance;
-            EditorGUI.BeginChangeCheck();
-            using (new EditorGUILayout.VerticalScope(new GUIStyle { padding = new RectOffset(10, 10, 6, 6) }))
+            page.Add(AgentPreferencesProvider.Title(AssistantPaths.DisplayName));
+            page.Add(AgentPreferencesProvider.Note("Saved in ProjectSettings/UnityAgent.json. Commit it to share with the team. Each person picks their own default model and effort in Preferences > Unity Agent."));
+
+            var maxTurns = new IntegerField { value = s.maxTurns };
+            maxTurns.RegisterValueChangedCallback(e =>
             {
-                EditorGUILayout.LabelField("Saved in ProjectSettings/UnityAgent.json. Commit it to share with the team.", EditorStyles.miniLabel);
-                EditorGUILayout.Space();
+                s.maxTurns = Mathf.Max(0, e.newValue);
+                s.Save();
+            });
+            page.Add(AgentPreferencesProvider.Row("Max steps per question", "Stops very long answers. 0 means no limit.", maxTurns));
 
-                var model = EditorGUILayout.DelayedTextField(new GUIContent("Team fallback model", "Used when a session's model is Default (each person sets their own default in Preferences > Unity Agent). An alias (fable, opus, sonnet, haiku) or a full model name. Empty uses Claude Code's default."), s.model);
-                if (!string.IsNullOrWhiteSpace(model) && !ClaudeArgsBuilder.IsSafeModelName(model))
-                    EditorGUILayout.HelpBox("Model names may only contain letters, numbers and . _ - : [ ]", MessageType.Warning);
+            var doIt = new Toggle { value = s.offerDoItMode };
+            doIt.RegisterValueChangedCallback(e =>
+            {
+                s.offerDoItMode = e.newValue;
+                s.Save();
+                SessionCatalog.RaiseChanged();
+            });
+            page.Add(AgentPreferencesProvider.Row("Offer \"Do it\" mode", "When off, the assistant can only look and select, never change files.", doIt));
 
-                var maxTurns = EditorGUILayout.IntField(new GUIContent("Max turns per question", "Stops very long answers. 0 means no limit."), s.maxTurns);
-                var doIt = EditorGUILayout.Toggle(new GUIContent("Offer \"Do it\" mode", "When off, the assistant can only look and select, never change files."), s.offerDoItMode);
-                var diag = EditorGUILayout.Toggle(new GUIContent("Show owner diagnostics", "Shows the cost of the last answer in the window footer."), s.showDiagnostics);
-
-                if (EditorGUI.EndChangeCheck())
-                {
-                    s.model = (model ?? "").Trim();
-                    s.maxTurns = Mathf.Max(0, maxTurns);
-                    s.offerDoItMode = doIt;
-                    s.showDiagnostics = diag;
-                    s.Save();
-                    SessionCatalog.RaiseChanged();
-                }
-
-                EditorGUILayout.Space();
-                using (new EditorGUILayout.HorizontalScope())
-                {
-                    if (GUILayout.Button("Project Setup…")) ProjectSetupWindow.Open();
-                    if (GUILayout.Button("Diagnostics…")) DiagnosticsWindow.Open();
-                    if (GUILayout.Button("Create Encrypted Key File…")) KeyFileCreatorWindow.Open();
-                }
-            }
+            var buttons = new VisualElement();
+            buttons.AddToClassList("ua-settings-buttons");
+            buttons.Add(new Button(ProjectSetupWindow.Open) { text = "Project Setup…", tooltip = "One-time setup for this project" });
+            buttons.Add(new Button(DiagnosticsWindow.Open) { text = "Diagnostics…", tooltip = "Setup status, versions and logs" });
+            buttons.Add(new Button(KeyFileCreatorWindow.Open) { text = "Create Encrypted Key File…", tooltip = "Make an .aikey file to send the AI key to a teammate" });
+            buttons.Add(new Button(() => SettingsService.OpenUserPreferences(AgentPreferencesProvider.Path)) { text = "Preferences…", tooltip = "Your default model and effort, colours and figures" });
+            page.Add(buttons);
         }
     }
 }

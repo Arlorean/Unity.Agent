@@ -132,8 +132,8 @@ namespace UnityAgent
                 time = SessionSchema.Now(),
                 text = userText.Trim(),
                 mode = SessionSchema.ToMode(mode),
-                model = s.model,
-                effort = s.effort,
+                model = EffectiveModel(s),
+                effort = EffectiveEffort(s),
                 context = context,
                 contextRefs = selection != null && context.Length > 0 ? SelectionContext.Refs(selection) : new List<ContextRef>(),
                 outcome = "running",
@@ -153,8 +153,8 @@ namespace UnityAgent
                     Mode = mode,
                     SessionId = string.IsNullOrEmpty(s.agentSessionId) ? null : s.agentSessionId,
                     Context = context,
-                    Model = !string.IsNullOrWhiteSpace(s.model) ? s.model : project.model,
-                    Effort = s.effort,
+                    Model = EffectiveModel(s),
+                    Effort = EffectiveEffort(s),
                     MaxTurns = project.maxTurns,
                 };
                 var unityBin = ToolBootstrapper.UnityCliExe != null ? Path.GetDirectoryName(ToolBootstrapper.UnityCliExe) : null;
@@ -195,8 +195,8 @@ namespace UnityAgent
         {
             var parts = new List<string>();
             if (mode != null && mode != s.mode) { s.mode = mode; parts.Add(mode == SessionSchema.ModeDoIt ? "Do it mode" : "Ask mode"); }
-            if (model != null && model != s.model) { s.model = model; parts.Add("model: " + (model.Length == 0 ? "default" : model)); }
-            if (effort != null && effort != s.effort) { s.effort = effort; parts.Add("effort: " + (effort.Length == 0 ? "default" : effort)); }
+            if (model != null && model != s.model) { s.model = model; parts.Add("model: " + model); }
+            if (effort != null && effort != s.effort) { s.effort = effort; parts.Add("effort: " + effort); }
             if (parts.Count == 0) return;
 
             if (!SessionCatalog.IsDraft(s))
@@ -220,9 +220,13 @@ namespace UnityAgent
         }
 
         public static string DescribeSettings(SessionRecord s) =>
-            (s.Mode == AssistantMode.DoIt ? "Do it" : "Ask") +
-            " · " + (string.IsNullOrEmpty(s.model) ? "default model" : s.model) +
-            " · " + (string.IsNullOrEmpty(s.effort) ? "default effort" : s.effort + " effort");
+            (s.Mode == AssistantMode.DoIt ? "Do it" : "Ask") + " · " + EffectiveModel(s) + " · " + EffectiveEffort(s) + " effort";
+
+        /// <summary>The session's model, or the user's default when it has none (older sessions).</summary>
+        public static string EffectiveModel(SessionRecord s) => string.IsNullOrWhiteSpace(s?.model) ? AgentUserSettings.Instance.DefaultModel : s.model.Trim();
+
+        /// <summary>The session's effort, or the user's default when it has none.</summary>
+        public static string EffectiveEffort(SessionRecord s) => string.IsNullOrWhiteSpace(s?.effort) ? AgentUserSettings.Instance.DefaultEffort : s.effort;
 
         /// <summary>After a key is validated and stored: removes old "key isn't working" messages.</summary>
         public static void OnKeySaved()

@@ -41,7 +41,9 @@ namespace UnityAgent
                 if (s_Current == null)
                 {
                     var root = AssistantPaths.ProjectRoot;
-                    s_Current = SessionStore.EnsureProject(Tool, Path.GetFileName(root), root, Application.unityVersion);
+                    var folder = Path.GetFileName(root);
+                    var product = UnityEditor.PlayerSettings.productName;
+                    s_Current = SessionStore.EnsureProject(Tool, folder, string.IsNullOrWhiteSpace(product) ? folder : product.Trim(), root, Application.unityVersion);
                     GetEntry(s_Current.id).record = s_Current;
                 }
                 return s_Current;
@@ -56,6 +58,7 @@ namespace UnityAgent
             s_Loaded = true;
             _ = CurrentProject;
             Refresh(raise: false);
+            LegacyImport.ImportOldConversation();
         }
 
         static ProjectEntry GetEntry(string projectId)
@@ -113,6 +116,17 @@ namespace UnityAgent
         public static void Refresh(bool raise = true)
         {
             bool changed = false;
+            // Player Settings > Product Name may have been edited.
+            if (s_Current != null)
+            {
+                var product = UnityEditor.PlayerSettings.productName;
+                if (!string.IsNullOrWhiteSpace(product) && product.Trim() != s_Current.name)
+                {
+                    s_Current.name = product.Trim();
+                    SaveProjectRecord(s_Current);
+                    changed = true;
+                }
+            }
             try
             {
                 var seenProjects = new HashSet<string>();
@@ -196,12 +210,17 @@ namespace UnityAgent
                 createdAt = SessionSchema.Now(),
                 updatedAt = SessionSchema.Now(),
                 mode = SessionSchema.ModeAsk,
-                model = user.defaultModel ?? "",
-                effort = user.defaultEffort ?? "",
+                model = user.DefaultModel,
+                effort = user.DefaultEffort,
             };
         }
 
-        public static bool IsDraft(SessionRecord s) => s != null && Get(s.projectId, s.id) == null;
+        static readonly HashSet<string> s_Deleted = new HashSet<string>();
+
+        public static bool IsDraft(SessionRecord s) => s != null && Get(s.projectId, s.id) == null && !s_Deleted.Contains(s.id);
+
+        /// <summary>True for a session that was moved to the Recycle Bin in this Editor session.</summary>
+        public static bool WasDeleted(SessionRecord s) => s != null && s_Deleted.Contains(s.id);
 
         /// <summary>Writes a session (adding it to the catalog if new) and marks the project active.</summary>
         public static void Save(SessionRecord s, bool touch = true, bool raise = true)
@@ -337,6 +356,7 @@ namespace UnityAgent
             {
                 foreach (var s in toDelete.Values)
                 {
+                    s_Deleted.Add(s.id);
                     var e = GetEntry(s.projectId);
                     e.sessions.Remove(s.id);
                     e.written.Remove(s.id);

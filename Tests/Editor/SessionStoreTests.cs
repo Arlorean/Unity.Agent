@@ -35,7 +35,11 @@ namespace UnityAgent.Tests
         [Test]
         public void Project_And_Session_RoundTrip()
         {
-            var p = SessionStore.EnsureProject("unity", "Game", @"C:\Game", "6000.6.11f1");
+            var p = SessionStore.EnsureProject("unity", "Game", "My Great Game", @"C:\Game", "6000.6.11f1");
+            StringAssert.StartsWith("unity-Game-", p.id);
+            // The display name can change without changing the id (history stays attached).
+            Assert.AreEqual(p.id, SessionStore.EnsureProject("unity", "Game", "Renamed", @"C:\Game", "6000.6.11f1").id);
+            p = SessionStore.EnsureProject("unity", "Game", "My Great Game", @"C:\Game", "6000.6.11f1");
             p.folders.Add(new FolderRecord { id = "f1", name = "Lighting" });
             p.folders.Add(new FolderRecord { id = "f2", name = "Doors", parentId = "f1" });
             SessionStore.SaveProject(p);
@@ -51,7 +55,7 @@ namespace UnityAgent.Tests
             SessionStore.SaveSession(s);
 
             var p2 = SessionStore.LoadProjects().Single();
-            Assert.AreEqual("Game", p2.name);
+            Assert.AreEqual("My Great Game", p2.name);
             Assert.AreEqual("unity", p2.tool);
             Assert.AreEqual("f1", p2.folders.Single(f => f.id == "f2").parentId);
 
@@ -76,6 +80,9 @@ namespace UnityAgent.Tests
         {
             var s = AgentUserSettings.Instance;
             Assert.IsTrue(s.showStats);
+            Assert.IsFalse(s.showCost, "cost is off by default");
+            Assert.AreEqual("opus", s.DefaultModel);
+            Assert.AreEqual("high", s.DefaultEffort);
             s.defaultModel = "sonnet";
             s.defaultEffort = "low";
             s.Save();

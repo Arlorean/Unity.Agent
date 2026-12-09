@@ -19,7 +19,8 @@ namespace UnityAgent
         public const int MaxChips = 10;
 
         readonly List<MdLink> m_Links = new List<MdLink>();
-        readonly Action<MdLink> m_OnDoIt;
+        readonly Action<MdLink, Vector2> m_OnDoIt;
+        Vector2 m_LastPointer;
         readonly Markdown.Style m_Style;
         readonly string m_Highlight;
         readonly int m_CurrentMatch;
@@ -28,10 +29,10 @@ namespace UnityAgent
         /// <summary>Number of search matches rendered (for stepping through them).</summary>
         public int MatchCount => m_MatchCounter;
 
-        /// <param name="onDoIt">Called when a Do it action is pressed (null hides Do it buttons).</param>
+        /// <param name="onDoIt">Called with the click position (world space) when a Do it action is pressed (null hides Do it buttons).</param>
         /// <param name="highlight">Search term to mark, or null.</param>
         /// <param name="currentMatch">Index of the match to mark strongly, or -1.</param>
-        public MarkdownView(string markdown, Action<MdLink> onDoIt, string highlight = null, int currentMatch = -1)
+        public MarkdownView(string markdown, Action<MdLink, Vector2> onDoIt, string highlight = null, int currentMatch = -1)
         {
             m_OnDoIt = onDoIt;
             m_Highlight = string.IsNullOrEmpty(highlight) ? null : highlight;
@@ -125,6 +126,7 @@ namespace UnityAgent
             var rich = Markdown.ToRichText(inline, m_Links, m_Style, m_Highlight, ref m_MatchCounter, m_CurrentMatch);
             var label = new Label(rich) { enableRichText = true };
             label.AddToClassList(cls);
+            label.RegisterCallback<PointerDownEvent>(e => m_LastPointer = e.position, TrickleDown.TrickleDown);
             label.RegisterCallback<PointerUpLinkTagEvent>(e => Click(e.linkID));
             label.RegisterCallback<PointerOverLinkTagEvent>(e => Hover(e.linkID));
             label.RegisterCallback<PointerOutLinkTagEvent>(_ => EditorLinks.Unhover());
@@ -137,7 +139,7 @@ namespace UnityAgent
         {
             var link = LinkFor(id);
             if (link == null) return;
-            if (link.Kind == LinkKind.DoIt) m_OnDoIt?.Invoke(link);
+            if (link.Kind == LinkKind.DoIt) m_OnDoIt?.Invoke(link, m_LastPointer);
             else EditorLinks.Open(link);
         }
 
@@ -166,7 +168,8 @@ namespace UnityAgent
                 foreach (var link in actions)
                 {
                     var l = link;
-                    var b = new Button(() => m_OnDoIt(l)) { text = "⚡ Do it: " + l.Label, tooltip = "Lets the assistant change your project:\n" + l.Target };
+                    Button b = null;
+                    b = new Button(() => m_OnDoIt(l, new Vector2(b.worldBound.x, b.worldBound.yMax))) { text = "⚡ Do it: " + l.Label, tooltip = "Lets the assistant change your project:\n" + l.Target };
                     b.AddToClassList("ua-doit-button");
                     row.Add(b);
                 }

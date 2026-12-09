@@ -39,9 +39,8 @@
 .ua-search-placeholder { position: absolute; left: 6px; top: 2px; opacity: 0.45; font-size: 12px; }
 .ua-ai-toggle { margin: 0; }
 .ua-ai-toggle > Label { min-width: 0; margin-right: 2px; }
-.ua-scope-row { flex-direction: row; align-items: center; margin-top: 2px; }
-.ua-scope { margin: 0; min-width: 110px; }
-.ua-search-status { font-size: 10px; opacity: 0.7; margin-left: 6px; flex-shrink: 1; white-space: normal; }
+.ua-search-status { display: none; font-size: 10px; opacity: 0.7; margin: 2px 2px 0 2px; white-space: normal; }
+.ua-project-chooser { margin: 0 0 4px 0; -unity-font-style: bold; }
 .ua-tree-toolbar { flex-direction: row; align-items: center; margin: 4px 0; }
 .ua-tree-toolbar Button { margin: 0 4px 0 0; }
 .ua-tree { flex-grow: 1; border-width: 1px; border-color: var(--ua-line); border-radius: 3px; }
@@ -49,6 +48,7 @@
 .ua-tree-status { width: 14px; -unity-text-align: middle-center; font-size: 11px; }
 .ua-tree-icon { width: 16px; height: 16px; margin-right: 4px; flex-shrink: 0; }
 .ua-tree-name { flex-grow: 1; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ua-tree-rename { flex-grow: 1; flex-shrink: 1; margin: 0; }
 .ua-tree-meta { font-size: 10px; opacity: 0.55; margin-left: 4px; flex-shrink: 0; }
 .ua-tree-project .ua-tree-name { -unity-font-style: bold; }
 .ua-tree-current .ua-tree-name { color: var(--ua-accent); }
@@ -62,22 +62,24 @@
 .ua-status-interrupted { opacity: 0.6; }
 
 /* Session panel */
-.ua-session-panel { flex-grow: 1; padding: 4px 6px; min-width: 260px; }
-.ua-session-header { flex-shrink: 0; }
-.ua-session-title { -unity-font-style: bold; font-size: 13px; margin: 2px 0 4px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ua-session-controls { flex-direction: row; align-items: center; flex-wrap: wrap; margin-bottom: 4px; }
-.ua-mode-toggle { flex-direction: row; margin-right: 6px; }
+.ua-session-panel { flex-grow: 1; padding: 4px 6px 6px 6px; min-width: 260px; }
+.ua-session-title { -unity-font-style: bold; font-size: 13px; margin: 2px 0 4px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 0; }
+.ua-session-split { flex-grow: 1; }
+.ua-session-split > .unity-two-pane-split-view__dragline-anchor { background-color: var(--ua-line); height: 1px; }
+.ua-session-top { flex-grow: 1; padding-bottom: 4px; }
+.ua-mode-toggle { flex-direction: row; margin-right: 6px; flex-shrink: 0; }
 .ua-mode-button { flex-direction: row; align-items: center; margin: 0; border-radius: 0; min-width: 64px; padding: 1px 6px; }
 .ua-mode-button Image { width: 14px; height: 14px; margin-right: 3px; }
 .ua-mode-ask.ua-selected { background-color: var(--ua-accent); color: #FFFFFF; -unity-font-style: bold; }
 .ua-mode-doit.ua-selected { background-color: var(--ua-doit); color: #FFFFFF; -unity-font-style: bold; }
-.ua-model, .ua-effort { margin: 0 4px 0 0; min-width: 110px; }
-.ua-doit-warning {
-    display: none; white-space: normal; padding: 4px 6px; margin-bottom: 4px; border-radius: 4px;
-    background-color: rgba(224, 138, 30, 0.18); border-left-width: 3px; border-color: var(--ua-doit); flex-shrink: 0;
-}
-.ua-doit .ua-doit-warning { display: flex; }
-.ua-doit .ua-input { border-color: var(--ua-doit); }
+.ua-model, .ua-effort { margin: 0 0 0 4px; min-width: 76px; }
+.ua-doit-hint { color: var(--ua-doit); font-size: 10px; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ua-doit .ua-input > .unity-text-field__input { border-color: var(--ua-doit); }
+
+/* Compact dropdown button */
+.ua-menu-dropdown { flex-direction: row; align-items: center; justify-content: space-between; padding: 1px 4px 1px 6px; margin: 0; min-height: 20px; }
+.ua-menu-dropdown-text { -unity-text-align: middle-left; flex-grow: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 4px; }
+.ua-menu-dropdown-arrow { flex-shrink: 0; }
 .ua-find-bar { display: none; flex-direction: row; align-items: center; padding: 2px 4px; margin-bottom: 4px; border-radius: 4px; background-color: rgba(255, 224, 102, 0.15); flex-shrink: 0; }
 .ua-find-label { flex-grow: 1; }
 .ua-find-bar Button { margin: 0 0 0 4px; }
@@ -138,13 +140,14 @@
     border-radius: 4px; padding: 2px 10px; margin: 0 6px 4px 0; border-width: 1px; border-color: #B86A0E;
 }
 
-/* Composer */
-.ua-composer { flex-direction: row; margin-top: 6px; flex-shrink: 0; }
+/* Composer: settings for the next message, then the prompt */
+.ua-composer { padding-top: 4px; }
+.ua-composer-controls { flex-direction: row; align-items: center; margin-bottom: 4px; flex-shrink: 0; }
+.ua-input-row { flex-direction: row; flex-grow: 1; }
 .ua-input { flex-grow: 1; flex-shrink: 1; margin: 0 4px 0 0; }
-.ua-input > .unity-text-field__input,
-.ua-input TextInput { min-height: 44px; max-height: 140px; white-space: normal; -unity-text-align: upper-left; }
-.ua-send { width: 64px; margin: 0; }
-.ua-footer { opacity: 0.55; font-size: 10px; margin-top: 4px; flex-shrink: 0; }
+.ua-input > .unity-text-field__input { flex-grow: 1; min-height: 48px; white-space: normal; -unity-text-align: upper-left; }
+.ua-input-buttons { width: 64px; }
+.ua-input-buttons Button { margin: 0 0 4px 0; height: 22px; }
 
 /* Setup and key views */
 .ua-setup, .ua-key-setup { padding: 8px; }
@@ -158,3 +161,20 @@
 .ua-or { -unity-text-align: middle-center; opacity: 0.6; margin: 2px 0; }
 .ua-status { white-space: normal; margin-top: 6px; }
 .ua-status-error { color: #E05555; }
+
+/* Settings pages and owner windows */
+.ua-settings-page { padding: 8px 12px; flex-grow: 1; }
+.ua-settings-title { font-size: 19px; -unity-font-style: bold; margin: 2px 0 6px 0; }
+.ua-settings-heading { -unity-font-style: bold; margin: 12px 0 4px 0; }
+.ua-settings-note { opacity: 0.65; font-size: 11px; white-space: normal; margin-bottom: 2px; }
+.ua-settings-row { flex-direction: row; align-items: center; margin: 2px 0; min-height: 20px; }
+.ua-settings-label { width: 190px; flex-shrink: 0; }
+.ua-settings-control { flex-grow: 1; max-width: 360px; margin: 0; }
+.ua-settings-buttons { flex-direction: row; flex-wrap: wrap; margin-top: 8px; }
+.ua-settings-buttons Button { margin: 0 6px 6px 0; }
+.ua-settings-button { align-self: flex-start; margin: 6px 0 2px 0; }
+.ua-setup-item-head { flex-direction: row; align-items: center; }
+.ua-ok { color: #5DBB63; width: 16px; -unity-font-style: bold; }
+.ua-not-ok { color: #E05555; width: 16px; -unity-font-style: bold; }
+.ua-diag-text { margin: 0 0 4px 0; }
+.ua-diag-text > .unity-text-field__input { -unity-text-align: upper-left; white-space: pre; }

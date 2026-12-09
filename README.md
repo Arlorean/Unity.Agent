@@ -30,14 +30,14 @@ Then, once per project, run **Tools > Unity Agent > Project Setup** and commit w
 
 ## Using it
 
-- **Open**: Tools > Unity Agent > Open, or the Claude button on the main toolbar. Unity hides custom toolbar buttons until you turn them on: right-click the main toolbar and tick **Unity Agent/Open Assistant**.
+- **Open**: Tools > Unity Agent > Open, or the Claude button on the main toolbar (the package turns it on the first time; right-click the toolbar to hide or show it).
 - **First use**: paste the AI key, or import the `.aikey` file you were sent and type its passphrase.
-- **Sessions**: the left side lists every session for this project (and your other projects), newest first, in folders you can create. **New Session** starts one in the selected folder. Right-click for rename, move, hide/unhide, show hidden, and delete (sessions go to the Recycle Bin, so you can restore them). A spinning mark means a session is working; an orange dot means it's waiting for you. Several sessions can work at once, and they carry on after Unity or Windows restarts.
-- **Ask**: type a question and press Enter (Shift+Enter for a new line). If something is selected in the Editor, it's sent along and shown under your question.
-- **Do it**: lets the assistant change files. Switch at any time; replies in Ask mode offer changes as orange **Do it** buttons. Undo with Ctrl+Z, or ask the owner to revert in git.
-- **Model and effort**: pick them per session at the top; a change applies from the next message on. Defaults for new sessions are in **Preferences > Unity Agent**, along with the block colours and whether time and token figures are shown.
+- **Sessions**: the project chooser at the top left shows this project (by its Player Settings Product Name; hover for its path), another project, or **All projects**. Below it, sessions are listed newest first, in folders you can create. **New Session** starts one in the selected folder. Rename a session or folder with F2, or by clicking it again when it's already selected. Right-click to move, hide/unhide, show hidden, or delete (sessions go to the Recycle Bin, so you can restore them). A spinning mark means a session is working; an orange dot means it's waiting for you. Several sessions can work at once, and they carry on after Unity or Windows restarts.
+- **Ask**: type a question and press Enter (Shift+Enter or Ctrl+Enter for a new line). Drag the line above the prompt to make it bigger. If something is selected in the Editor, it's sent along and shown under your question.
+- **Do it**: lets the assistant change files. Switch at any time with the toggle above the prompt; replies in Ask mode offer changes as orange **Do it** buttons, which ask you to **Confirm Do it** in a small menu (click away or press Esc to cancel). Undo with Ctrl+Z, or ask the owner to revert in git.
+- **Model and effort**: pick them above the prompt; a change applies from the next message on. The one marked * is your default. Defaults for new sessions are in **Preferences > Unity Agent**, along with the block colours, whether time and token figures are shown, and whether cost is shown (off by default).
 - **Links**: names in replies link to assets, objects and components. Hover to highlight, click to select.
-- **Search**: type in the box above the tree to filter sessions as you type and step through matches with Previous/Next. Turn on **AI** and press Enter to search by meaning (uses a little AI credit). Choose **This project** or **All projects**.
+- **Search**: type in the box above the tree to filter sessions as you type and step through matches with Previous/Next (or Enter / Shift+Enter). Turn on **AI** and press Enter to search by meaning (uses a little AI credit). Search covers the project picked in the chooser, or all projects.
 - **Stop** ends the current answer.
 
 Session history is stored per Windows user in `%LOCALAPPDATA%\AgentSessions`, in a tool-neutral format described in [Documentation~/SESSION-STORE.md](Documentation~/SESSION-STORE.md).

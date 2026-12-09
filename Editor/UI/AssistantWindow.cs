@@ -91,6 +91,14 @@ namespace UnityAgent
             {
                 m_TreeDirty = false;
                 m_Tree.Rebuild();
+                // The open session was deleted: show the most recent one instead.
+                if (m_Panel != null && SessionCatalog.WasDeleted(m_Panel.Session))
+                {
+                    SessionState.EraseString(OpenSessionKey);
+                    var next = RestoreOpenSession();
+                    if (next != null) m_Tree.Reveal(next, notify: false);
+                    m_Panel.ShowSession(next ?? SessionCatalog.CreateDraft(""), null);
+                }
             }
         }
 

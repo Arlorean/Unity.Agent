@@ -43,7 +43,7 @@ Note: Claude Code ignores a project's own `.claude/settings.json` *allow* rules 
 On each teammate's machine (you can do this for them):
 
 1. Pull the project and open it in Unity. Claude Code, the Unity CLI and Unity's plugin for Claude Code install themselves silently in the background. Nothing pops up.
-2. Show the toolbar button: **right-click the main toolbar** (or use its ⋮ menu) and tick **Unity Agent/Open Assistant**. Unity hides custom toolbar buttons until you turn them on. The menu item **Tools > Unity Agent > Open** always works too.
+2. The Claude button appears on the main toolbar the first time the package loads (Unity hides custom toolbar buttons by default, so the package turns it on once). To hide or show it later, right-click the main toolbar and tick **Unity Agent/Open Assistant**. The menu item **Tools > Unity Agent > Open** always works too.
 3. Open the assistant. The first time it asks for the AI key:
    - **Paste key**: paste it into the masked field and press **Save key**, or
    - **Import key file…**: choose the `.aikey` file and type the passphrase.
@@ -99,4 +99,4 @@ If IT installs and updates the tools itself, set the user or machine environment
 - Each question costs what Claude uses for it; the figures under each reply show tokens and cost (turn them off in **Preferences > Unity Agent**).
 - **AI search** sends a compact copy of the searched sessions to a small, fast model each time you press Enter with AI on. Plain search is free.
 - Several sessions can run at once; each running session is its own Claude process and costs separately.
-- The model and effort for new sessions are set per person in **Preferences > Unity Agent**. The Project Settings model (if set) is used when a person leaves theirs on Default.
+- The model and effort for new sessions are set per person in **Preferences > Unity Agent** (starting at opus and high). Cost figures are off by default; turn on **Show cost** there to see them.

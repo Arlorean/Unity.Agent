@@ -10,17 +10,11 @@ namespace UnityAgent
     [Serializable]
     public class AssistantSettings
     {
-        [Tooltip("Optional model alias or full name (for example 'sonnet'). Leave empty for Claude Code's default.")]
-        public string model = "";
-
         [Tooltip("Maximum agent turns per question. 0 means no limit.")]
         public int maxTurns = 40;
 
         [Tooltip("Show the Do it mode (lets the assistant change files).")]
         public bool offerDoItMode = true;
-
-        [Tooltip("Show owner diagnostics such as the cost of the last answer.")]
-        public bool showDiagnostics = false;
 
         static AssistantSettings s_Instance;
         static DateTime s_LoadedStamp;

@@ -25,29 +25,37 @@ namespace UnityAgent
     }
 
     /// <summary>
-    /// Left pane: search (text or AI), and a tree of projects › folders › sessions. Projects are ordered
-    /// by most recent activity and sessions newest first. Supports multi-select, hide/unhide, delete
-    /// (to the Recycle Bin), folders, and stepping through search matches across sessions.
+    /// Left pane: project chooser, search (text or AI), and a tree of folders and sessions (with project
+    /// rows when showing all projects). Projects are ordered by most recent activity and sessions newest
+    /// first. Supports multi-select, inline rename (F2, or click a selected row), hide/unhide, delete
+    /// (to the Recycle Bin), nested folders, and stepping through search matches across sessions.
     /// </summary>
     public class SessionTreePane : VisualElement
     {
         static string Icon(string name) => (EditorGUIUtility.isProSkin ? "d_" : "") + name;
         public static Texture IconTex(string name) => EditorGUIUtility.IconContent(Icon(name)).image;
 
+        const string ProjectFilterKey = "UnityAgent.ProjectFilter";
+        const string AllProjects = "*";
+
         readonly TextField m_Search;
         readonly Toggle m_AiToggle;
-        readonly DropdownField m_Scope;
+        readonly MenuDropdown m_ProjectChooser;
         readonly Label m_Status;
+        readonly Button m_NewSession;
         readonly TreeView m_Tree;
         readonly Dictionary<string, int> m_Ids = new Dictionary<string, int>();
         readonly Dictionary<int, SessionNode> m_Nodes = new Dictionary<int, SessionNode>();
         readonly List<SessionNode> m_SessionOrder = new List<SessionNode>();
+        string m_ProjectFilter;
         bool m_ShowHidden;
         bool m_Rebuilding;
         bool m_FirstBuild = true;
         CancellationTokenSource m_AiCts;
         List<SearchHit> m_AiHits;
         string m_AiQuery;
+        int m_RenamingId = -1;
+        IVisualElementScheduledItem m_PendingRename;
 
         /// <summary>The search matches in tree order (empty when not searching).</summary>
         public List<SearchHit> Hits { get; private set; } = new List<SearchHit>();
@@ -55,9 +63,9 @@ namespace UnityAgent
         public string SearchTerm => (m_Search.value ?? "").Trim();
         public bool IsSearching => SearchTerm.Length > 0;
         public bool AiMode => m_AiToggle.value;
-        public bool AllProjects => m_Scope.index == 1;
+        public bool ShowingAllProjects => m_ProjectFilter == AllProjects;
 
-        /// <summary>A single session was selected (null when the selection isn't one session).</summary>
+        /// <summary>A single session was selected.</summary>
         public event Action<SessionRecord> SessionSelected;
         /// <summary>The current search match changed (null when there is none).</summary>
         public event Action<SearchHit> HitChanged;
@@ -69,18 +77,25 @@ namespace UnityAgent
         public SessionTreePane()
         {
             AddToClassList("ua-tree-pane");
+            m_ProjectFilter = SessionState.GetString(ProjectFilterKey, "");
+            if (string.IsNullOrEmpty(m_ProjectFilter)) m_ProjectFilter = SessionCatalog.CurrentProjectId;
+
+            // Project chooser.
+            m_ProjectChooser = new MenuDropdown(ProjectEntries);
+            m_ProjectChooser.AddToClassList("ua-project-chooser");
+            Add(m_ProjectChooser);
 
             // Search row.
             var searchRow = new VisualElement();
             searchRow.AddToClassList("ua-search-row");
-            m_Search = new TextField { tooltip = "Search sessions (case-insensitive). With AI on, press Enter to search by meaning." };
+            m_Search = new TextField { tooltip = "Search sessions (case-insensitive). Enter: next match, Shift+Enter: previous. With AI on, press Enter to search by meaning." };
             m_Search.AddToClassList("ua-search-field");
             m_Search.RegisterValueChangedCallback(_ => OnSearchChanged());
             m_Search.RegisterCallback<KeyDownEvent>(e =>
             {
                 if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter)
                 {
-                    if (AiMode) RunAiSearch();
+                    if (AiMode && m_AiQuery != SearchTerm) RunAiSearch();
                     else Step(e.shiftKey ? -1 : 1);
                     e.StopPropagation();
                 }
@@ -99,31 +114,25 @@ namespace UnityAgent
             searchRow.Add(m_AiToggle);
             Add(searchRow);
 
-            var scopeRow = new VisualElement();
-            scopeRow.AddToClassList("ua-scope-row");
-            m_Scope = new DropdownField(new List<string> { "This project", "All projects" }, 0) { tooltip = "Where to search" };
-            m_Scope.AddToClassList("ua-scope");
-            m_Scope.RegisterValueChangedCallback(_ => { m_AiHits = null; OnSearchChanged(); });
-            scopeRow.Add(m_Scope);
             m_Status = new Label();
             m_Status.AddToClassList("ua-search-status");
-            scopeRow.Add(m_Status);
-            Add(scopeRow);
+            Add(m_Status);
 
             // Toolbar.
             var bar = new VisualElement();
             bar.AddToClassList("ua-tree-toolbar");
-            var newSession = new Button(() => NewSessionRequested?.Invoke(TargetFolderForNew())) { text = "New Session", tooltip = "Start a new session (in the selected folder)" };
-            newSession.AddToClassList("ua-primary");
-            bar.Add(newSession);
+            m_NewSession = new Button(NewSession) { text = "New Session", tooltip = "Start a new session (in the selected folder)" };
+            m_NewSession.AddToClassList("ua-primary");
+            bar.Add(m_NewSession);
             bar.Add(new Button(NewFolder) { text = "New Folder", tooltip = "Add a folder (inside the selected folder)" });
             var spacer = new VisualElement();
             spacer.AddToClassList("ua-spacer");
             bar.Add(spacer);
-            var menu = new Button(ShowMoreMenu) { tooltip = "More" };
-            menu.AddToClassList("ua-icon-button");
-            menu.Add(new Image { image = IconTex("_Menu") });
-            bar.Add(menu);
+            Button more = null;
+            more = new Button(() => PopupMenu.Show(more, more.worldBound, MoreEntries())) { tooltip = "More" };
+            more.AddToClassList("ua-icon-button");
+            more.Add(new Image { image = IconTex("_Menu") });
+            bar.Add(more);
             Add(bar);
 
             // Tree.
@@ -133,18 +142,70 @@ namespace UnityAgent
                 fixedItemHeight = 22,
                 makeItem = MakeRow,
                 bindItem = BindRow,
-                showAlternatingRowBackgrounds = AlternatingRowBackground.None,
             };
             m_Tree.AddToClassList("ua-tree");
             m_Tree.selectionChanged += _ => OnSelectionChanged();
             m_Tree.RegisterCallback<KeyDownEvent>(e =>
             {
-                if (e.keyCode == KeyCode.Delete) { DeleteSelected(); e.StopPropagation(); }
-                else if (e.keyCode == KeyCode.F2) { RenameSelected(); e.StopPropagation(); }
+                if (m_RenamingId >= 0) return;
+                if (e.keyCode == KeyCode.Delete) { DeleteSelected(RowRect(SelectedNodes().FirstOrDefault())); e.StopPropagation(); }
+                else if (e.keyCode == KeyCode.F2) { BeginRename(SelectedNodes().FirstOrDefault()); e.StopPropagation(); }
             });
             Add(m_Tree);
 
+            UpdateChooser();
             schedule.Execute(AnimateRunning).Every(300);
+        }
+
+        // ---------------- project chooser ----------------
+
+        List<MenuEntry> ProjectEntries()
+        {
+            var entries = new List<MenuEntry>();
+            foreach (var p in SessionCatalog.Projects())
+            {
+                var id = p.id;
+                bool current = id == SessionCatalog.CurrentProjectId;
+                entries.Add(new MenuEntry
+                {
+                    Label = p.name,
+                    Tooltip = p.path + (current ? "\n(open in this Editor)" : "\nSessions from this project can be read and searched here; open the project to continue them."),
+                    Checked = m_ProjectFilter == id,
+                    Action = () => SetProjectFilter(id),
+                });
+            }
+            entries.Add(MenuEntry.Line());
+            entries.Add(new MenuEntry { Label = "All projects", Tooltip = "Show and search the sessions of every project", Checked = ShowingAllProjects, Action = () => SetProjectFilter(AllProjects) });
+            return entries;
+        }
+
+        void SetProjectFilter(string id)
+        {
+            m_ProjectFilter = id;
+            SessionState.SetString(ProjectFilterKey, id);
+            m_AiHits = null;
+            m_AiQuery = null;
+            m_FirstBuild = true;
+            UpdateChooser();
+            Rebuild();
+        }
+
+        void UpdateChooser()
+        {
+            if (ShowingAllProjects)
+            {
+                m_ProjectChooser.Text = "All projects";
+                m_ProjectChooser.tooltip = "Showing the sessions of every project";
+            }
+            else
+            {
+                var p = SessionCatalog.Project(m_ProjectFilter) ?? SessionCatalog.CurrentProject;
+                m_ProjectFilter = p.id;
+                m_ProjectChooser.Text = p.name;
+                m_ProjectChooser.tooltip = p.path;
+            }
+            bool ownProject = ShowingAllProjects || m_ProjectFilter == SessionCatalog.CurrentProjectId;
+            m_NewSession.tooltip = ownProject ? "Start a new session (in the selected folder)" : "Start a new session in the project open in this Editor";
         }
 
         // ---------------- building ----------------
@@ -157,7 +218,7 @@ namespace UnityAgent
 
         bool IsVisible(SessionRecord s) => m_ShowHidden || !s.hidden;
 
-        bool InScope(string projectId) => !IsSearching || AllProjects || projectId == SessionCatalog.CurrentProjectId;
+        bool InScope(string projectId) => ShowingAllProjects || projectId == m_ProjectFilter;
 
         bool MatchesSearch(SessionRecord s)
         {
@@ -169,24 +230,30 @@ namespace UnityAgent
         /// <summary>Rebuilds the tree from the catalog, keeping expansion and selection.</summary>
         public void Rebuild()
         {
+            if (m_RenamingId >= 0) return; // don't pull the row out from under the rename field
             var selected = m_Tree.selectedIds.ToList();
             m_Nodes.Clear();
             m_SessionOrder.Clear();
             var roots = new List<TreeViewItemData<SessionNode>>();
             var current = SessionCatalog.CurrentProjectId;
+            UpdateChooser();
 
             foreach (var p in SessionCatalog.Projects())
             {
                 if (!InScope(p.id)) continue;
                 var sessions = SessionCatalog.Sessions(p.id).Where(IsVisible).Where(MatchesSearch).ToList();
-                if (IsSearching && sessions.Count == 0) continue;
-                if (sessions.Count == 0 && p.id != current && !SessionCatalog.Sessions(p.id).Any()) continue;
-
                 var folders = p.folders ?? new List<FolderRecord>();
                 var known = new HashSet<string>(folders.Select(f => f.id));
                 var children = BuildLevel(p, "", folders, known, sessions);
-                var label = p.name + (p.id == current ? "  (this project)" : "");
-                var node = new SessionNode { Kind = NodeKind.Project, Id = IdFor("p:" + p.id), ProjectId = p.id, Label = label, IsCurrentProject = p.id == current };
+
+                if (!ShowingAllProjects)
+                {
+                    roots.AddRange(children); // one project: its folders and sessions are the top level
+                    continue;
+                }
+                if (IsSearching && sessions.Count == 0) continue;
+                if (sessions.Count == 0 && folders.Count == 0 && p.id != current) continue;
+                var node = new SessionNode { Kind = NodeKind.Project, Id = IdFor("p:" + p.id), ProjectId = p.id, Label = p.name, IsCurrentProject = p.id == current };
                 m_Nodes[node.Id] = node;
                 roots.Add(new TreeViewItemData<SessionNode>(node.Id, node, children));
             }
@@ -194,15 +261,13 @@ namespace UnityAgent
             m_Rebuilding = true;
             m_Tree.SetRootItems(roots);
             m_Tree.Rebuild();
-            if (m_FirstBuild || IsSearching)
+            if (IsSearching) m_Tree.ExpandAll();
+            else if (m_FirstBuild && roots.Count > 0)
             {
-                // Open the current project by default (once it has something in it); open everything that matches while searching.
                 foreach (var r in roots)
-                {
-                    if (!IsSearching && !(m_Nodes[r.id].IsCurrentProject && r.hasChildren)) continue;
-                    m_Tree.ExpandItem(r.id, IsSearching);
-                    if (!IsSearching) m_FirstBuild = false;
-                }
+                    if (r.data.Kind == NodeKind.Project ? r.data.IsCurrentProject : r.data.Kind == NodeKind.Folder)
+                        m_Tree.ExpandItem(r.id);
+                m_FirstBuild = false;
             }
             m_Tree.SetSelectionByIdWithoutNotify(selected.Where(m_Nodes.ContainsKey));
             m_Rebuilding = false;
@@ -254,8 +319,10 @@ namespace UnityAgent
             public Label status;
             public Image icon;
             public Label name;
+            public TextField rename;
             public Label meta;
             public SessionNode node;
+            public bool wasSelectedOnDown;
         }
 
         VisualElement MakeRow()
@@ -267,23 +334,54 @@ namespace UnityAgent
                 status = new Label(),
                 icon = new Image(),
                 name = new Label(),
+                rename = new TextField(),
                 meta = new Label(),
             };
             parts.status.AddToClassList("ua-tree-status");
             parts.icon.AddToClassList("ua-tree-icon");
             parts.name.AddToClassList("ua-tree-name");
+            parts.rename.AddToClassList("ua-tree-rename");
+            parts.rename.style.display = DisplayStyle.None;
             parts.meta.AddToClassList("ua-tree-meta");
             row.Add(parts.status);
             row.Add(parts.icon);
             row.Add(parts.name);
+            row.Add(parts.rename);
             row.Add(parts.meta);
             row.userData = parts;
+
+            parts.rename.RegisterCallback<KeyDownEvent>(e =>
+            {
+                if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) { EndRename(parts, commit: true); e.StopPropagation(); }
+                else if (e.keyCode == KeyCode.Escape) { EndRename(parts, commit: false); e.StopPropagation(); }
+            }, TrickleDown.TrickleDown);
+            parts.rename.RegisterCallback<FocusOutEvent>(_ => EndRename(parts, commit: true));
+
+            // Click an already-selected row to rename it (like the Hierarchy window).
+            row.RegisterCallback<PointerDownEvent>(e =>
+            {
+                m_PendingRename?.Pause();
+                var ids = m_Tree.selectedIds.ToList();
+                parts.wasSelectedOnDown = e.button == 0 && e.clickCount == 1 && ids.Count == 1 && parts.node != null && ids[0] == parts.node.Id;
+            });
+            row.RegisterCallback<PointerUpEvent>(e =>
+            {
+                if (!parts.wasSelectedOnDown || e.button != 0 || parts.node == null || parts.node.Kind == NodeKind.Project) return;
+                var node = parts.node;
+                parts.wasSelectedOnDown = false;
+                m_PendingRename = schedule.Execute(() =>
+                {
+                    var ids = m_Tree.selectedIds.ToList();
+                    if (ids.Count == 1 && ids[0] == node.Id) BeginRename(node);
+                }).StartingIn(500);
+            });
+
             row.AddManipulator(new ContextualMenuManipulator(evt =>
             {
                 var node = (row.userData as RowParts)?.node;
                 if (node == null) return;
                 if (!m_Tree.selectedIds.Contains(node.Id)) m_Tree.SetSelectionById(node.Id);
-                BuildContextMenu(evt.menu);
+                BuildContextMenu(evt.menu, row);
             }));
             return row;
         }
@@ -300,15 +398,21 @@ namespace UnityAgent
             parts.status.text = "";
             parts.status.tooltip = "";
             row.tooltip = "";
+            bool renaming = node.Id == m_RenamingId;
+            parts.name.style.display = renaming ? DisplayStyle.None : DisplayStyle.Flex;
+            parts.rename.style.display = renaming ? DisplayStyle.Flex : DisplayStyle.None;
 
             switch (node.Kind)
             {
                 case NodeKind.Project:
+                {
+                    var p = SessionCatalog.Project(node.ProjectId);
                     parts.icon.image = IconTex("UnityLogo");
                     row.AddToClassList("ua-tree-project");
                     if (node.IsCurrentProject) row.AddToClassList("ua-tree-current");
-                    row.tooltip = SessionCatalog.Project(node.ProjectId)?.path ?? "";
+                    row.tooltip = (p?.path ?? "") + (node.IsCurrentProject ? "\n(open in this Editor)" : "");
                     break;
+                }
                 case NodeKind.Folder:
                     parts.icon.image = IconTex("Folder Icon");
                     row.AddToClassList("ua-tree-folder");
@@ -321,7 +425,7 @@ namespace UnityAgent
                     row.AddToClassList(doIt ? "ua-tree-doit" : "ua-tree-ask");
                     if (s.hidden) row.AddToClassList("ua-tree-hidden");
                     parts.meta.text = node.MatchCount > 0 ? node.MatchCount.ToString() : Ago(s.UpdatedUtc);
-                    row.tooltip = s.DisplayTitle + "\n" + (doIt ? "Do it" : "Ask") + " · " + s.UpdatedUtc.ToLocalTime().ToString("g") + (s.hidden ? "\n(hidden)" : "");
+                    row.tooltip = s.DisplayTitle + "\n" + (doIt ? "Do it" : "Ask") + " · " + SessionRunner.EffectiveModel(s) + " · " + s.UpdatedUtc.ToLocalTime().ToString("g") + (s.hidden ? "\n(hidden)" : "");
                     SetStatus(parts.status, s);
                     break;
                 }
@@ -363,7 +467,7 @@ namespace UnityAgent
 
         void AnimateRunning()
         {
-            if (SessionRunner.RunningCount == 0) return;
+            if (SessionRunner.RunningCount == 0 || m_RenamingId >= 0) return;
             m_Frame++;
             m_Tree.RefreshItems();
         }
@@ -377,6 +481,59 @@ namespace UnityAgent
             if (d.TotalDays < 1) return (int)d.TotalHours + "h";
             if (d.TotalDays < 30) return (int)d.TotalDays + "d";
             return utc.ToLocalTime().ToString("d MMM");
+        }
+
+        VisualElement RowElement(int id)
+        {
+            VisualElement found = null;
+            m_Tree.Query<VisualElement>(className: "ua-tree-row").ForEach(r => { if ((r.userData as RowParts)?.node?.Id == id) found = r; });
+            return found;
+        }
+
+        Rect RowRect(SessionNode node)
+        {
+            var row = node != null ? RowElement(node.Id) : null;
+            var r = row?.worldBound ?? m_Tree.worldBound;
+            return new Rect(r.x + 20, r.yMax, 1, 1);
+        }
+
+        // ---------------- inline rename ----------------
+
+        void BeginRename(SessionNode node)
+        {
+            if (node == null || node.Kind == NodeKind.Project) return;
+            m_PendingRename?.Pause();
+            m_RenamingId = node.Id;
+            m_Tree.ScrollToItemById(node.Id);
+            m_Tree.RefreshItems();
+            schedule.Execute(() =>
+            {
+                var row = RowElement(node.Id);
+                if (row == null) { m_RenamingId = -1; return; }
+                var parts = (RowParts)row.userData;
+                parts.name.style.display = DisplayStyle.None;
+                parts.rename.style.display = DisplayStyle.Flex;
+                parts.rename.SetValueWithoutNotify(node.Kind == NodeKind.Session ? node.Session.DisplayTitle : node.Label);
+                parts.rename.Focus();
+                parts.rename.textSelection.SelectAll();
+            });
+        }
+
+        void EndRename(RowParts parts, bool commit)
+        {
+            if (m_RenamingId < 0 || parts.node == null || parts.node.Id != m_RenamingId) return;
+            var node = parts.node;
+            m_RenamingId = -1;
+            parts.rename.style.display = DisplayStyle.None;
+            parts.name.style.display = DisplayStyle.Flex;
+            var name = (parts.rename.value ?? "").Trim();
+            if (commit && name.Length > 0)
+            {
+                if (node.Kind == NodeKind.Session) SessionCatalog.Rename(node.Session, name);
+                else if (node.Kind == NodeKind.Folder) SessionCatalog.RenameFolder(node.ProjectId, node.FolderId, name);
+            }
+            Rebuild();
+            m_Tree.Focus();
         }
 
         // ---------------- selection & search ----------------
@@ -397,15 +554,15 @@ namespace UnityAgent
             }
         }
 
-        /// <summary>Selects a session row (expanding its parents) without raising SessionSelected.</summary>
+        /// <summary>Selects a session row (expanding its parents).</summary>
         public void Reveal(SessionRecord s, bool notify)
         {
             if (s == null) return;
+            if (!InScope(s.projectId)) SetProjectFilter(s.projectId);
             var key = "s:" + s.projectId + "/" + s.id;
             if (!m_Ids.TryGetValue(key, out var id) || !m_Nodes.ContainsKey(id)) return;
-            var p = "p:" + s.projectId;
-            if (m_Ids.TryGetValue(p, out var pid)) m_Tree.ExpandItem(pid);
-            foreach (var f in AncestorFolders(s)) if (m_Ids.TryGetValue("f:" + s.projectId + "/" + f, out var fid)) m_Tree.ExpandItem(fid);
+            if (m_Ids.TryGetValue("p:" + s.projectId, out var pid) && m_Nodes.ContainsKey(pid)) m_Tree.ExpandItem(pid);
+            foreach (var f in AncestorFolders(s)) if (m_Ids.TryGetValue("f:" + s.projectId + "/" + f, out var fid) && m_Nodes.ContainsKey(fid)) m_Tree.ExpandItem(fid);
             if (notify) m_Tree.SetSelectionById(id);
             else m_Tree.SetSelectionByIdWithoutNotify(new[] { id });
             m_Tree.ScrollToItemById(id);
@@ -429,8 +586,7 @@ namespace UnityAgent
         {
             if (AiMode)
             {
-                if (IsSearching && m_AiQuery != SearchTerm)
-                    m_Status.text = "Press Enter to search with AI";
+                if (IsSearching && m_AiQuery != SearchTerm) m_Status.text = "Press Enter to search with AI";
                 else if (!IsSearching) { m_AiHits = null; m_Status.text = ""; }
             }
             Rebuild();
@@ -450,6 +606,7 @@ namespace UnityAgent
 
             if (!AiMode || !IsSearching)
                 m_Status.text = IsSearching ? (Hits.Count == 0 ? "No matches" : $"{Hits.Count} match{(Hits.Count == 1 ? "" : "es")} in {Hits.Select(h => h.Session).Distinct().Count()} session(s)") : "";
+            m_Status.style.display = string.IsNullOrEmpty(m_Status.text) ? DisplayStyle.None : DisplayStyle.Flex;
 
             int keep = previous == null ? -1 : Hits.FindIndex(h => h.Session == previous.Session && h.ItemIndex == previous.ItemIndex && h.MatchInItem == previous.MatchInItem);
             if (keep < 0 && Hits.Count > 0 && (!AiMode || m_AiHits != null))
@@ -491,11 +648,11 @@ namespace UnityAgent
             m_AiCts = new CancellationTokenSource();
             var ct = m_AiCts.Token;
             var query = SearchTerm;
-            var sessions = SessionCatalog.Projects()
-                .Where(p => AllProjects || p.id == SessionCatalog.CurrentProjectId)
+            var sessions = SessionCatalog.Projects().Where(p => InScope(p.id))
                 .SelectMany(p => SessionCatalog.Sessions(p.id)).Where(IsVisible)
                 .OrderByDescending(s => s.UpdatedUtc).ToList();
             m_Status.text = "Searching with AI…";
+            m_Status.style.display = DisplayStyle.Flex;
             var (hits, error) = await SessionSearch.AiSearchAsync(query, sessions, ct);
             if (ct.IsCancellationRequested || query != SearchTerm || !AiMode) return;
             m_AiHits = hits;
@@ -515,36 +672,43 @@ namespace UnityAgent
             return node.Kind == NodeKind.Folder ? node.FolderId : node.Kind == NodeKind.Session ? node.Session.folderId ?? "" : "";
         }
 
+        void NewSession()
+        {
+            if (!ShowingAllProjects && m_ProjectFilter != SessionCatalog.CurrentProjectId) SetProjectFilter(SessionCatalog.CurrentProjectId);
+            NewSessionRequested?.Invoke(TargetFolderForNew());
+        }
+
+        /// <summary>Adds "New folder" in the selected place and starts renaming it, like the Project window.</summary>
         void NewFolder()
         {
             var node = SelectedNodes().FirstOrDefault();
-            var projectId = node?.ProjectId ?? SessionCatalog.CurrentProjectId;
+            var projectId = node?.ProjectId ?? (ShowingAllProjects ? SessionCatalog.CurrentProjectId : m_ProjectFilter);
             var parent = node == null ? "" : node.Kind == NodeKind.Folder ? node.FolderId : node.Kind == NodeKind.Session ? node.Session.folderId ?? "" : "";
-            NamePrompt.Show("New Folder", "Folder name:", "New folder", name =>
+            var f = SessionCatalog.AddFolder(projectId, parent, "New folder");
+            if (f == null) return;
+            Rebuild();
+            if (m_Ids.TryGetValue("p:" + projectId, out var pid) && m_Nodes.ContainsKey(pid)) m_Tree.ExpandItem(pid);
+            if (!string.IsNullOrEmpty(parent) && m_Ids.TryGetValue("f:" + projectId + "/" + parent, out var parentId)) m_Tree.ExpandItem(parentId);
+            if (m_Ids.TryGetValue("f:" + projectId + "/" + f.id, out var id) && m_Nodes.TryGetValue(id, out var created))
             {
-                var f = SessionCatalog.AddFolder(projectId, parent, name);
-                Rebuild();
-                if (f != null && m_Ids.TryGetValue("f:" + projectId + "/" + f.id, out var id))
-                {
-                    if (m_Ids.TryGetValue("p:" + projectId, out var pid)) m_Tree.ExpandItem(pid);
-                    m_Tree.SetSelectionById(id);
-                    m_Tree.ScrollToItemById(id);
-                }
-            });
+                m_Tree.SetSelectionByIdWithoutNotify(new[] { id });
+                BeginRename(created);
+            }
         }
 
-        void BuildContextMenu(DropdownMenu menu)
+        void BuildContextMenu(DropdownMenu menu, VisualElement row)
         {
             var nodes = SelectedNodes();
             var sessions = nodes.Where(n => n.Kind == NodeKind.Session).Select(n => n.Session).ToList();
             var folders = nodes.Where(n => n.Kind == NodeKind.Folder).ToList();
             var single = nodes.Count == 1 ? nodes[0] : null;
             bool inCurrent = nodes.Count > 0 && nodes.All(n => n.ProjectId == SessionCatalog.CurrentProjectId);
+            var at = new Rect(row.worldBound.x + 20, row.worldBound.yMax, 1, 1);
 
             menu.AppendAction("New Session Here", _ => NewSessionRequested?.Invoke(TargetFolderForNew()), inCurrent ? DropdownMenuAction.Status.Normal : DropdownMenuAction.Status.Disabled);
             menu.AppendAction("New Folder Here", _ => NewFolder());
             menu.AppendSeparator();
-            menu.AppendAction("Rename…", _ => RenameSelected(), single != null && single.Kind != NodeKind.Project ? DropdownMenuAction.Status.Normal : DropdownMenuAction.Status.Disabled);
+            menu.AppendAction("Rename",_ => BeginRename(single), single != null && single.Kind != NodeKind.Project ? DropdownMenuAction.Status.Normal : DropdownMenuAction.Status.Disabled);
 
             if (sessions.Count > 0)
             {
@@ -567,10 +731,10 @@ namespace UnityAgent
                 menu.AppendAction("Show in Explorer", _ => EditorUtility.RevealInFinder(SessionStore.SessionFile(single.ProjectId, single.Session.id)));
 
             menu.AppendSeparator();
-            menu.AppendAction(m_ShowHidden ? "Show Hidden Sessions ✓" : "Show Hidden Sessions", _ => { m_ShowHidden = !m_ShowHidden; Rebuild(); });
+            menu.AppendAction("Show Hidden Sessions", _ => { m_ShowHidden = !m_ShowHidden; Rebuild(); }, m_ShowHidden ? DropdownMenuAction.Status.Checked : DropdownMenuAction.Status.Normal);
             menu.AppendAction("Unhide All Sessions", _ => UnhideAll());
             menu.AppendSeparator();
-            menu.AppendAction("Delete…", _ => DeleteSelected(), sessions.Count + folders.Count > 0 ? DropdownMenuAction.Status.Normal : DropdownMenuAction.Status.Disabled);
+            menu.AppendAction("Delete…",_ => DeleteSelected(at), sessions.Count + folders.Count > 0 ? DropdownMenuAction.Status.Normal : DropdownMenuAction.Status.Disabled);
         }
 
         string FolderPath(string projectId, FolderRecord f)
@@ -581,37 +745,26 @@ namespace UnityAgent
             return string.Join("/", parts);
         }
 
-        void ShowMoreMenu()
+        List<MenuEntry> MoreEntries() => new List<MenuEntry>
         {
-            var menu = new GenericMenu();
-            menu.AddItem(new GUIContent("Show Hidden Sessions"), m_ShowHidden, () => { m_ShowHidden = !m_ShowHidden; Rebuild(); });
-            menu.AddItem(new GUIContent("Unhide All Sessions"), false, UnhideAll);
-            menu.AddSeparator("");
-            menu.AddItem(new GUIContent("Refresh"), false, () => { SessionCatalog.Refresh(); Rebuild(); });
-            menu.AddItem(new GUIContent("Open Sessions Folder"), false, () => { AssistantPaths.EnsureDir(SessionStore.Root); Process.Start("explorer.exe", "\"" + SessionStore.Root + "\""); });
-            menu.AddItem(new GUIContent("Preferences…"), false, () => SettingsService.OpenUserPreferences(AgentPreferencesProvider.Path));
-            menu.ShowAsContext();
-        }
+            new MenuEntry { Label = "Show Hidden Sessions", Checked = m_ShowHidden, Tooltip = "Show hidden sessions (greyed) so you can unhide them", Action = () => { m_ShowHidden = !m_ShowHidden; Rebuild(); } },
+            new MenuEntry { Label = "Unhide All Sessions", Tooltip = "Bring back every hidden session", Action = UnhideAll },
+            MenuEntry.Line(),
+            new MenuEntry { Label = "Refresh", Tooltip = "Re-read sessions written by other Unity projects or tools", Action = () => { SessionCatalog.Refresh(); Rebuild(); } },
+            new MenuEntry { Label = "Open Sessions Folder", Tooltip = SessionStore.Root, Action = () => { AssistantPaths.EnsureDir(SessionStore.Root); Process.Start("explorer.exe", "\"" + SessionStore.Root + "\""); } },
+            new MenuEntry { Label = "Preferences…", Tooltip = "Default model and effort, colours, figures", Action = () => SettingsService.OpenUserPreferences(AgentPreferencesProvider.Path) },
+        };
 
         void UnhideAll()
         {
             int n = SessionCatalog.UnhideAll(null);
             m_Status.text = n == 0 ? "No hidden sessions" : $"Unhid {n} session{(n == 1 ? "" : "s")}";
+            m_Status.style.display = DisplayStyle.Flex;
             Rebuild();
         }
 
-        void RenameSelected()
-        {
-            var nodes = SelectedNodes();
-            if (nodes.Count != 1) return;
-            var node = nodes[0];
-            if (node.Kind == NodeKind.Session)
-                NamePrompt.Show("Rename Session", "Session name:", node.Session.DisplayTitle, name => { SessionCatalog.Rename(node.Session, name); Rebuild(); });
-            else if (node.Kind == NodeKind.Folder)
-                NamePrompt.Show("Rename Folder", "Folder name:", node.Label, name => { SessionCatalog.RenameFolder(node.ProjectId, node.FolderId, name); Rebuild(); });
-        }
-
-        void DeleteSelected()
+        /// <summary>Asks for confirmation with a small menu at <paramref name="at"/>, then moves the selection to the Recycle Bin.</summary>
+        void DeleteSelected(Rect at)
         {
             var nodes = SelectedNodes();
             var sessions = nodes.Where(n => n.Kind == NodeKind.Session).Select(n => n.Session).ToList();
@@ -621,21 +774,22 @@ namespace UnityAgent
             int inFolders = folders.Sum(f => SessionCatalog.Sessions(f.ProjectId).Count(s => SessionCatalog.FolderAndDescendants(f.ProjectId, f.FolderId).Contains(s.folderId) && !sessions.Contains(s)));
             int total = sessions.Count + inFolders;
             var what = (folders.Count > 0 ? $"{folders.Count} folder{(folders.Count == 1 ? "" : "s")} and " : "") + $"{total} session{(total == 1 ? "" : "s")}";
-            if (!EditorUtility.DisplayDialog("Delete sessions",
-                    $"Move {what} to the Recycle Bin?\n\nYou can get them back by restoring them from the Recycle Bin.",
-                    "Move to Recycle Bin", "Cancel"))
-                return;
 
-            foreach (var s in sessions) if (SessionRunner.IsRunning(s.id)) SessionRunner.Stop(s);
-            foreach (var (pid, fid) in folders)
-                foreach (var s in SessionCatalog.Sessions(pid).Where(x => SessionCatalog.FolderAndDescendants(pid, fid).Contains(x.folderId)).ToList())
-                    if (SessionRunner.IsRunning(s.id)) SessionRunner.Stop(s);
+            PopupMenu.Confirm(m_Tree, at.position, $"Move {what} to the Recycle Bin? (You can restore them from there.)", "Move to Recycle Bin", () =>
+            {
+                foreach (var s in sessions) if (SessionRunner.IsRunning(s.id)) SessionRunner.Stop(s);
+                foreach (var (pid, fid) in folders)
+                    foreach (var s in SessionCatalog.Sessions(pid).Where(x => SessionCatalog.FolderAndDescendants(pid, fid).Contains(x.folderId)).ToList())
+                        if (SessionRunner.IsRunning(s.id)) SessionRunner.Stop(s);
 
-            if (!SessionCatalog.Delete(sessions, folders))
-                EditorUtility.DisplayDialog("Delete sessions", "Some sessions couldn't be moved to the Recycle Bin. Details are in the log.", "OK");
-            m_Tree.ClearSelection();
-            SessionSelected?.Invoke(null);
-            Rebuild();
+                if (!SessionCatalog.Delete(sessions, folders))
+                {
+                    m_Status.text = "Some sessions couldn't be moved to the Recycle Bin (details in the log).";
+                    m_Status.style.display = DisplayStyle.Flex;
+                }
+                m_Tree.ClearSelection();
+                Rebuild();
+            });
         }
     }
 }
