@@ -1,0 +1,91 @@
+# Unity Agent: owner guide
+
+This is for the person who looks after the tool (the "owner"). Teammates only ever see the assistant window.
+
+## 1. Set up the Claude account (once per studio)
+
+1. Sign in to the **Claude Console** (https://platform.claude.com) with the **company** account. Don't use a personal Claude subscription: the tool uses an API key, and the bill and data controls should belong to the studio.
+2. Create a **workspace** just for this tool, for example "Unity Agent".
+3. In that workspace, set a **monthly spend limit** you're comfortable with. When it's reached, the assistant tells the user "The AI budget for this month has run out. Please tell Adam."
+4. Create an **API key in that workspace**. Copy it once; you'll enter it on each machine (step 5) or put it in a key file.
+
+## 2. Make the package repo reachable
+
+- Unity's Package Manager fetches git packages with the **git command line**, so **every machine needs Git for Windows installed** (https://git-scm.com/download/win). Claude Code itself doesn't need git.
+- The package contains **no secrets**, so a **public** GitHub repo is the simplest option.
+- A private repo works only if every machine's git can already authenticate to GitHub (for example through Git Credential Manager). Test this on a teammate's machine before relying on it.
+
+## 3. Add the package to a project
+
+In the project's `Packages/manifest.json`, add to `dependencies`:
+
+```json
+"com.arlorean.unity-agent": "https://github.com/Arlorean/Unity.Agent.git#v0.1.0"
+```
+
+Always **pin to a tag** (`#v0.1.0`). Without a tag, everyone gets whatever is on the default branch when their Unity resolves packages.
+
+## 4. Per-project setup (once per project)
+
+1. Open the project in Unity 6.6 on Windows. Wait a minute while the AI tools set themselves up in the background (Tools > Unity Agent > Diagnostics shows progress).
+2. Run **Tools > Unity Agent > Project Setup** and press each **Fix** button:
+   - **Unity Pipeline package**: runs `unity pipeline install`. It needs the Unity CLI and a Unity sign-in; the window offers "Sign in to Unity" if needed.
+   - **.claude/settings.json**: copied from the template. If the file already exists it is never overwritten; the window lists the missing entries for you to add by hand.
+   - **CLAUDE.md**: copied from a starter and opened. **Fill it in**: game overview, folder layout, naming, how your key components are wired, the lighting budget, and things never to change. This is what makes answers specific to your game.
+   - **.gitignore**: checks `Library/` is ignored (the assistant keeps logs and transcripts there).
+3. **Commit** `.claude/settings.json`, `CLAUDE.md`, `Packages/manifest.json` and `Packages/packages-lock.json`.
+4. Optional: **Edit > Project Settings > Unity Agent** sets a model override, the maximum turns per question, whether **Do it** mode is offered at all, and whether the window shows the cost of the last answer. Commit `ProjectSettings/UnityAgent.json`.
+
+Note: Claude Code ignores a project's own `.claude/settings.json` *allow* rules in headless runs, so the package passes its permissions on the command line itself. The committed settings file mainly helps anyone who also uses Claude Code interactively in the project.
+
+## 5. Per-machine first run
+
+On each teammate's machine (you can do this for them):
+
+1. Pull the project and open it in Unity. Claude Code, the Unity CLI and Unity's plugin for Claude Code install themselves silently in the background. Nothing pops up.
+2. Show the toolbar button: **right-click the main toolbar** (or use its ⋮ menu) and tick **Unity Agent/Open Assistant**. Unity hides custom toolbar buttons until you turn them on. The menu item **Tools > Unity Agent > Open** always works too.
+3. Open the assistant. The first time it asks for the AI key:
+   - **Paste key**: paste it into the masked field and press **Save key**, or
+   - **Import key file…**: choose the `.aikey` file and type the passphrase.
+   The key is checked with Anthropic (no tokens used) and stored in **Windows Credential Manager** for that Windows user. It is never written to the project, Unity's preferences or logs.
+4. If the window shows **Sign in to Unity (one time)**, press it and finish signing in in the browser. Until then, the assistant can still answer from files but can't look at the live Editor.
+
+### Sending the key with a key file
+
+1. **Tools > Unity Agent > Create Encrypted Key File**: enter the key (or tick "Use the key already saved on this computer"), choose a passphrase of at least 12 characters, and save the file **outside** the project folder.
+2. Send the `.aikey` file over Slack. Tell them the **passphrase by phone or in person**, never in the same channel.
+3. After they've imported it, **delete the Slack message**.
+
+## 6. Rotating the key
+
+1. In the Console, **revoke** the old key. The assistant will start saying the key isn't working and offer "Set up the key".
+2. Create a new key in the same workspace.
+3. Send a new `.aikey` (or paste the key on each machine). To remove a key from a machine manually: **Tools > Unity Agent > Diagnostics > Remove stored key**.
+
+## 7. Releasing a new version
+
+1. Bump `version` in `package.json` (for example `0.1.1`).
+2. Add an entry to `CHANGELOG.md`.
+3. Commit, then tag and push:
+   ```
+   git tag v0.1.1
+   git push origin main --tags
+   ```
+4. Update each project's manifest to `#v0.1.1` and commit.
+
+## 8. Managed antivirus / IT
+
+If your machines have managed security software, ask IT to allow:
+
+- The Unity Editor process starting **hidden PowerShell** (`powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden`) to run the official installers from **`https://claude.ai/install.ps1`** and **`https://unity.com/install.ps1`**.
+- `%USERPROFILE%\.local\bin\claude.exe` (signed "Anthropic, PBC"), which updates itself in the background.
+- `%LOCALAPPDATA%\Unity\bin\unity.exe` or `%LOCALAPPDATA%\UnityAgent\unity-cli\bin\unity.exe` (signed "Unity Technologies SF").
+- Outbound HTTPS to `api.anthropic.com`, `claude.ai`, `unity.com`, `public-cdn.cloud.unity3d.com` and `github.com`.
+
+The package checks each binary's Authenticode signature and refuses to use one that isn't validly signed by the expected publisher.
+
+## 9. When something goes wrong
+
+- **Tools > Unity Agent > Diagnostics** shows every setup step, the paths in use, whether a key is stored (never the key itself), `claude doctor` and `unity doctor` output and the last 200 log lines. **Copy all** puts it on the clipboard. **Re-run setup** starts the background setup again.
+- Teammates see "Please tell Adam" plus a **Copy details** button; ask them to paste those details to you.
+- Logs: `<project>/Library/AIAssistant/logs/`. Each question's raw output: `<project>/Library/AIAssistant/runs/<id>/` (the last 20 are kept). Anything that looks like an Anthropic key is redacted before logging.

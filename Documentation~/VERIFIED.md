@@ -1,0 +1,120 @@
+# Verified facts
+
+Everything this package relies on, checked on **2026-12-09** against current docs and against the tools installed on the build machine (Claude Code 2.1.332, Unity CLI 1.0.1 locally / 1.3.0 latest, Unity 6000.6.11f1). Re-check when upgrading.
+
+Legend: ✅ matches the plan · ⚠️ differs from the plan (what the package does instead is stated)
+
+## 1. Claude Code CLI
+
+Sources: https://code.claude.com/docs/en/cli-reference · https://code.claude.com/docs/en/headless · `claude --help` (2.1.332)
+
+| Item | Result |
+|---|---|
+| `-p`, `--output-format stream-json`, `--verbose`, `--include-partial-messages`, `--resume <id>`, `--model`, `--max-turns` | ✅ All exist. `--include-partial-messages` requires `-p` + stream-json. Every stream-json example uses `--verbose`; we always pass it. |
+| `--allowedTools` / `--disallowedTools` | ✅ Comma- or space-separated. We pass one comma-joined argument each. A bare name in `--disallowedTools` removes the tool from the session entirely (confirmed: `Edit`/`Write` absent from `init.tools`). |
+| `--append-system-prompt` | ⚠️ We use **`--append-system-prompt-file <path>`** (also documented) so the prompt text never sits on the command line. |
+| System prompt on `--resume` | ⚠️ The system prompt is recorded on a conversation's first request and reused on resume (`--system-prompt-snapshot`, default on). Changing the appended text later has no effect, so the **Ask / Do it rules are sent in the per-message `[Editor context]` header** instead of only in the system prompt. Tool permissions are enforced per run by flags regardless. |
+| Prompt on stdin | ✅ "Non-interactive mode reads stdin" when no prompt argument is given (10 MB cap). |
+| Permission prompts in `-p` | ⚠️ Since 2.1.302 `-p` starts in manual mode and denies unapproved calls. We pass **`--permission-mode dontAsk`** so anything not pre-approved is denied immediately and nothing waits for a prompt. Verified end to end: a non-`unity` PowerShell command was denied, `unity --version` ran. |
+| Project `.claude/settings.json` in `-p` | ⚠️ **Project allow rules and `extraKnownMarketplaces` are ignored by `claude -p` in a folder that was never trusted** (no trust dialog appears in `-p`). So all allow rules go on the command line, deny rules go in a per-run `--settings` file, and the Unity plugin is installed at **user** scope by the bootstrapper. The project template is still useful for interactive Claude Code sessions. |
+| stream-json `system/init` | ✅ Fields used: `session_id`, `model`, `apiKeySource`, `claude_code_version`, `tools[]`, `plugins[] {name, path, source}`. Recorded sample: `Tests/Editor/Fixtures~/read-file-success.jsonl`. May be preceded by `system/plugin_install` and hook events. |
+| `assistant` | ✅ `message.id`, `message.content[]` of `text` / `tool_use {id,name,input}`; one `assistant` line per completed content block; optional top-level `error` (`authentication_failed`, `billing_error`, …); subagent output has non-null `parent_tool_use_id`. |
+| `user` tool results | ✅ `message.content[]` of `tool_result {tool_use_id, content, is_error?}`. |
+| `stream_event` | ✅ `event.type == content_block_delta` with `delta.type == text_delta`; top-level `api_message_id` ties deltas to the final `assistant` message (used to avoid duplicating text). |
+| `result` | ✅ `subtype` (`success`, `error_max_turns`, `error_during_execution`, `error_max_budget_usd`, …), `is_error` (can be true with `success`), `session_id`, `total_cost_usd`, `result` (absent on error subtypes, which carry `errors[]`), `permission_denials[]`. |
+| `system/api_retry` | ✅ `error` is one of `authentication_failed`, `billing_error`, `rate_limit`, … (used for error mapping). |
+| Exit code | ✅ 0 even for in-run failures (they are reported in the `result`), so we rely on the stream, not the exit code. |
+
+## 2. Permission rules
+
+Source: https://code.claude.com/docs/en/permissions · https://code.claude.com/docs/en/tools-reference
+
+| Item | Result |
+|---|---|
+| Bash rules | ✅ `Bash(unity *)` (preferred; `Bash(unity:*)` is equivalent legacy syntax). The space matters. |
+| PowerShell tool | ✅ Tool name `PowerShell`, rules `PowerShell(unity *)`, same shape as Bash, case-insensitive, aliases canonicalised. Enabled automatically on Windows without Git Bash; on by default for Console accounts with Git Bash too. **Gotcha:** with Git Bash installed, denying any `Bash(...)` turns the PowerShell tool off unless a scoped `PowerShell(...)` rule exists; we always include `PowerShell(unity *)`. |
+| Read rules | ✅ gitignore-style paths: `Read(./**/*.aikey)` is relative to the working directory; `~/` is the home folder. |
+| Skills | ✅ `Skill` allows all skills; `Skill(name)` / `Skill(name *)` narrow it. We allow `Skill` (skills are instructions; actions still go through the tool rules). |
+| `--dangerously-skip-permissions` / `bypassPermissions` | Never used (unit test asserts it). |
+
+## 3. Plugins
+
+Sources: https://code.claude.com/docs/en/plugins/cli-reference · https://code.claude.com/docs/en/settings-reference · https://code.claude.com/docs/en/env-vars · https://github.com/Unity-Technologies/unity-agent-plugin
+
+| Item | Result |
+|---|---|
+| `claude plugin marketplace add <owner/repo>` | ✅ Default scope user. |
+| `claude plugin install <plugin@marketplace> --scope user` | ✅ "Already installed" exits 0. Non-TTY installs of plugins that run a marketplace-declared command need `-y`; we **don't** pass `-y` (we never auto-accept commands). |
+| `claude plugin list --json` | ✅ Items have `id`, `version`, `scope`, `enabled`, `installPath`. Used for detection. |
+| `claude plugin marketplace update <name>` | ✅ Plus `claude plugin update <id> --scope user` to pick up a new plugin version. |
+| `extraKnownMarketplaces` / `enabledPlugins` | ✅ Format as in the plan (`{"source":{"source":"github","repo":"…"}}`). |
+| `CLAUDE_CODE_SYNC_PLUGIN_INSTALL=1` | ✅ Exists: in `-p` mode waits for plugin installation before the first query (emits `system/plugin_install` events). |
+| Unity plugin id | ✅ Marketplace `unity-agent-plugin`, plugin `unity`, id **`unity@unity-agent-plugin`** (v0.1.10-beta). |
+| Unity plugin contents | ⚠️ No MCP servers and no commands. One entry skill `using-unity` indexing ~35 reference skills, plus a `SessionStart` hook telling the agent to load it. It drives the Editor through the **Unity CLI**, so the agent needs `unity` on PATH (we add it) and the Pipeline package in the project. |
+
+## 4. Authentication
+
+Sources: https://code.claude.com/docs/en/authentication · https://code.claude.com/docs/en/settings-reference#apikeyhelper
+
+| Item | Result |
+|---|---|
+| `ANTHROPIC_API_KEY` in `-p` | ✅ "In non-interactive mode (`-p`), the key is always used when present." No approval prompt, no trust dialog. We pass it only in the child process environment and clear `ANTHROPIC_AUTH_TOKEN`. |
+| `apiKeyHelper` | ✅ A settings string run via `cmd` on Windows; stdout becomes the key; cached 5 min. Lower precedence than `ANTHROPIC_API_KEY`. Not needed given the above; kept as the fallback in the manual test checklist. |
+
+## 5. Claude Code on Windows
+
+Source: https://code.claude.com/docs/en/setup
+
+| Item | Result |
+|---|---|
+| Installer | ✅ `irm https://claude.ai/install.ps1 \| iex`, no admin. |
+| Location | ✅ `%USERPROFILE%\.local\bin\claude.exe` (stated via the uninstall instructions). |
+| Auto-update | ✅ Native installs update in the background (takes effect next start). WinGet/Homebrew installs do **not** auto-update. |
+| Signature | ✅ "signed by "Anthropic, PBC"". Verified locally: `Valid`, `CN="Anthropic, PBC"`. |
+| Git for Windows | ✅ Optional. Without it Claude Code uses the PowerShell tool. |
+| `claude doctor` | ✅ Read-only diagnostics, no session. Shown in the Diagnostics window. |
+
+## 6. Unity CLI
+
+Sources: https://docs.unity.com/en-us/unity-cli/use-unity-cli · https://docs.unity.com/en-us/unity-cli/reference/accounts-licenses-cloud-commands · https://docs.unity.com/en-us/unity-cli/reference/output-formats · release notes Sept–Dec 2026 · `unity --help`
+
+| Item | Result |
+|---|---|
+| Installer | ✅ `irm https://unity.com/install.ps1 \| iex` (served from `public-cdn.cloud.unity3d.com/hub/prod/cli/install.ps1`; verifies SHA-256). |
+| `UNITY_CLI_HOME` | ✅ Installs to `<UNITY_CLI_HOME>\bin\unity.exe`. Default is `%LOCALAPPDATA%\Unity\bin` (from the script). |
+| Installer side effects | ⚠️ Adds its folder to the user PATH, writes `%APPDATA%\UnityHub\cli-install.json`, and unless `UNITY_CLI_SKIP_SETUP=1` runs `unity plugin --refresh` and `unity skill install --all` (installs Unity's agent skills into detected AI clients). We keep the default behaviour. The **Unity Hub now installs and auto-updates the CLI too**, so most machines will already have it at the default location. |
+| `unity self-update` | ✅ Exists (alias `upgrade`). May exit 1 with `UPGRADE_NOT_WRITABLE`, or not apply to WinGet/Hub installs; we log and carry on. |
+| `unity auth status` | ⚠️ Exit code **3** when not signed in (`NOT_SIGNED_IN` / `SESSION_EXPIRED` with `--json`, `success:false`); signed-in JSON has `data.loggedIn`. Used for detection. |
+| Hub sign-in sharing | ⚠️ Partly shared (same Credential Manager entry once both are signed in), but a Hub-only sign-in does **not** make `unity auth status` succeed by itself. Expect the one-time "Sign in to Unity" step on some machines. |
+| `unity auth login` | ✅ Browser sign-in. |
+| `unity pipeline install` | ✅ Options `--project-path`, `--package-version`, `--force`. Refuses Unity 6000.5.0–6000.5.2. |
+| `unity doctor` | ✅ Diagnostic snapshot; shown in the Diagnostics window. |
+| Global flags | `--json`, `--non-interactive`, `--no-banner`, env `UNITY_NON_INTERACTIVE`, `UNITY_NO_BANNER`, `UNITY_NO_PAGER`. Exit codes: 0 ok, 1 general, 2 usage, 3 auth, 4 config, 6 failed, 7 unreachable. |
+| Signer | ⚠️ Not stated in the docs. Verified locally: `Valid`, **`CN=Unity Technologies SF`** (DigiCert issuer); release notes name the same publisher. The package requires a valid signature whose subject contains `Unity Technologies`. |
+
+## 7. Unity Pipeline package
+
+Sources: https://docs.unity.com/en-us/unity-cli/unity-pipeline/unity-pipeline-package · https://docs.unity3d.com/Packages/com.unity.pipeline@1.0/index.html
+
+✅ `com.unity.pipeline` (1.0.1): a local HTTP API the Unity CLI uses to control the running Editor (`unity command`). Minimum **Unity 6.0**; 6000.5.0–6000.5.2 unsupported. Installed with `unity pipeline install`. Not a dependency of this package (as planned).
+
+## 8. Unity 6.6 main toolbar API
+
+Sources: https://docs.unity.com/en-us/engine/6000.3/script-reference/unityeditor/toolbars/maintoolbarelementattribute · Unity 6000.6.11f1 `UnityEditor.CoreModule.xml` / `UnityEditor.EditorToolbarModule.xml` · https://docs.unity.com/en-us/engine/6000.7/manual/extending-the-editor/toolbar-custom-controls-lp/toolbar-add-button.md
+
+| Item | Result |
+|---|---|
+| API | ✅ `[MainToolbarElement(path, defaultDockPosition = …, defaultDockIndex = …)]` on a static method returning `MainToolbarElement`; `new MainToolbarButton(MainToolbarContent, Action)`; `MainToolbarContent(string text, Texture2D image, string tooltip)`. Present in 6000.6.11f1; the package compiles against it. |
+| Dock index | ⚠️ Indices ≤ 100 are reserved for built-in elements; we use 200 on the right. |
+| Visibility | ⚠️ **Unity hides custom toolbar elements until the user turns them on** (right-click the main toolbar, or its ⋮ menu, and tick "Unity Agent/Open Assistant"). There's no public API to show it automatically, so the README and owner guide include this step and the `Tools/Unity Agent/Open` menu item always works. |
+
+## 9. Anthropic API key check
+
+Sources: https://platform.claude.com/docs/en/api/models/list · https://platform.claude.com/docs/en/api/versioning · https://platform.claude.com/docs/en/api/errors
+
+| Item | Result |
+|---|---|
+| `GET https://api.anthropic.com/v1/models` | ✅ Costs no tokens. We add `?limit=1`. |
+| Headers | ⚠️ `x-api-key` still works but is now called the legacy header (preferred: `Authorization: Bearer`); `anthropic-version: 2023-06-01` is still valid (latest is `2026-10-21`; the header is optional for this endpoint). We keep `x-api-key` + `2023-06-01`, as planned; both are supported. |
+| Invalid key | ✅ 401 `authentication_error`. |
+| Out of credit / spend limit | ⚠️ Not pinned down in the docs: 402 `billing_error`, 400 `invalid_request_error` ("credit balance is too low" or workspace spend limit), or 429 with `enforced_spend_limit_reached`. We treat 402, or any body mentioning credit balance / billing / spend limit, as "budget has run out". |

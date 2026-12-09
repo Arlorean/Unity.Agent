@@ -1,0 +1,26 @@
+{
+  "extraKnownMarketplaces": {
+    "unity-agent-plugin": {
+      "source": { "source": "github", "repo": "Unity-Technologies/unity-agent-plugin" }
+    }
+  },
+  "enabledPlugins": {
+    "unity@unity-agent-plugin": true
+  },
+  "env": {
+    "CLAUDE_CODE_SYNC_PLUGIN_INSTALL": "1"
+  },
+  "permissions": {
+    "deny": [
+      "Read(./**/*.aikey)",
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Bash(git push *)",
+      "Bash(git reset --hard *)",
+      "Bash(rm -rf *)",
+      "PowerShell(git push *)",
+      "PowerShell(git reset --hard *)",
+      "PowerShell(Remove-Item * -Recurse *)"
+    ]
+  }
+}
