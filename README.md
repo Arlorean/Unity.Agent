@@ -3,13 +3,13 @@
 **Install:** in Unity 6.6+, open **Window > Package Manager > + > Install package from git URL…** and paste:
 
 ```
-https://github.com/Arlorean/Unity.Agent.git#v0.2.5
+https://github.com/Arlorean/Unity.Agent.git#v0.2.6
 ```
 
 or add this line to `dependencies` in your project's `Packages/manifest.json`:
 
 ```json
-"com.arlorean.unity-agent": "https://github.com/Arlorean/Unity.Agent.git#v0.2.5"
+"com.arlorean.unity-agent": "https://github.com/Arlorean/Unity.Agent.git#v0.2.6"
 ```
 
 That's all: the project sets itself up. Open the assistant with the Claude button on the main toolbar, or **Tools > Unity Agent > Open**.
@@ -37,6 +37,12 @@ Claude Code, the Unity CLI and Unity's plugin for Claude Code are installed and 
 - Pick the model and effort above the prompt; set defaults, colours and figures in **Preferences > Unity Agent**.
 - Select and copy any text, or hover a question or reply and press its Copy button. Right-click a session (in the list, or its title) to copy the whole session.
 - The assistant works with the live Editor through the Unity CLI. To let it use a project's MCP servers (`.mcp.json`) as well, turn on **Use MCP servers** in Preferences (off by default).
+
+## Preferences
+
+**Edit > Preferences > Unity Agent** sets the default model and effort for new sessions, whether MCP servers are used, which figures appear under questions and replies, and the block colours. These settings apply to every project on the computer. The About section at the bottom shows where they're saved, the installed version, and a link back here.
+
+![Preferences > Unity Agent](Documentation~/images/unity-agent-preferences.png)
 
 ## For the project owner
 

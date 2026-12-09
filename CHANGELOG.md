@@ -4,6 +4,18 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.6] - 2026-12-09
+
+### Fixed
+- Links show the pointer (hand) cursor instead of the text cursor: links in replies (now that reply text is
+  selectable) and the path and web links in the settings pages.
+- The GitHub link's underline in Preferences stops at the end of the link.
+
+### Changed
+- The settings file location is shown as `%LOCALAPPDATA%\AgentSessions\settings.json` (the full path is in the
+  tooltip, and still opens and copies).
+- README: a screenshot of Preferences > Unity Agent.
+
 ## [0.2.5] - 2026-12-09
 
 ### Changed

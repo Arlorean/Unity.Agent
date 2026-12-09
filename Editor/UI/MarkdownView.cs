@@ -132,8 +132,10 @@ namespace UnityAgent
             label.selection.isSelectable = true; // select and Ctrl+C any part of a reply
             label.RegisterCallback<PointerDownEvent>(e => m_LastPointer = e.position, TrickleDown.TrickleDown);
             label.RegisterCallback<PointerUpLinkTagEvent>(e => Click(e.linkID));
-            label.RegisterCallback<PointerOverLinkTagEvent>(e => Hover(e.linkID));
-            label.RegisterCallback<PointerOutLinkTagEvent>(_ => EditorLinks.Unhover());
+            // Pointer (hand) cursor over links; the rest of the text keeps the text-selection cursor.
+            label.RegisterCallback<PointerOverLinkTagEvent>(e => { label.AddToClassList("ua-link-cursor"); Hover(e.linkID); });
+            label.RegisterCallback<PointerOutLinkTagEvent>(_ => { label.RemoveFromClassList("ua-link-cursor"); EditorLinks.Unhover(); });
+            label.RegisterCallback<PointerLeaveEvent>(_ => label.RemoveFromClassList("ua-link-cursor"));
             return label;
         }
 

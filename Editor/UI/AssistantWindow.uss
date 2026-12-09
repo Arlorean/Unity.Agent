@@ -242,3 +242,10 @@
 .ua-copy-button Image { width: 14px; height: 14px; }
 .ua-question:hover > .ua-copy-button, .ua-reply:hover > .ua-copy-button { display: flex; }
 .ua-copy-button:active { background-color: var(--ua-accent); }
+
+/* Pointer cursor over links (beats the text cursor of selectable text) */
+.ua-path-link, .ua-path-link:hover,
+.ua-link-cursor, .ua-link-cursor:hover,
+.ua-link-cursor.unity-text-element__selectable, .ua-link-cursor.unity-text-element__selectable:hover { cursor: link; }
+/* A link in a settings row is only as wide as its text, so the underline stops there */
+.ua-settings-row > .ua-path-link { flex-grow: 0; flex-shrink: 1; align-self: center; font-size: 12px; }

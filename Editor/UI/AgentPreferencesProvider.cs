@@ -98,9 +98,16 @@ namespace UnityAgent
 
             page.Add(Heading("About"));
             page.Add(Note("These settings apply to every project on this computer."));
-            page.Add(SavedIn(SessionStore.SettingsFile, SessionStore.SettingsFile));
+            page.Add(SavedIn(ShortPath(SessionStore.SettingsFile), SessionStore.SettingsFile));
             page.Add(Row("Version", "The installed version of the " + AssistantPaths.DisplayName + " package.", new Label(PackageVersion)));
             page.Add(Row("Source", "The package's GitHub repository: source code, release notes and install instructions.", UrlLink(RepositoryUrl)));
+        }
+
+        /// <summary>"%LOCALAPPDATA%\AgentSessions\settings.json" rather than the full path with the user name.</summary>
+        public static string ShortPath(string path)
+        {
+            var local = AssistantPaths.LocalAppData.TrimEnd(System.IO.Path.DirectorySeparatorChar, '/');
+            return path.StartsWith(local, StringComparison.OrdinalIgnoreCase) ? "%LOCALAPPDATA%" + path.Substring(local.Length) : path;
         }
 
         public const string RepositoryUrl = "https://github.com/Arlorean/Unity.Agent";
