@@ -231,3 +231,14 @@
     background-color: rgba(0, 0, 0, 0); opacity: 0.7; -unity-text-align: middle-center; border-radius: 9px;
 }
 .ua-find-cancel:hover { opacity: 1; background-color: rgba(128, 128, 128, 0.25); }
+
+/* Copy button on questions and replies, shown on hover */
+.ua-question, .ua-reply { position: relative; }
+.ua-copy-button {
+    display: none; position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; padding: 2px; margin: 0;
+    border-radius: 4px; background-color: rgba(40, 40, 40, 0.85); border-width: 1px; border-color: rgba(128, 128, 128, 0.4);
+}
+.ua-light .ua-copy-button { background-color: rgba(235, 235, 235, 0.9); }
+.ua-copy-button Image { width: 14px; height: 14px; }
+.ua-question:hover > .ua-copy-button, .ua-reply:hover > .ua-copy-button { display: flex; }
+.ua-copy-button:active { background-color: var(--ua-accent); }

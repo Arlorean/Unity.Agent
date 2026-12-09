@@ -779,6 +779,9 @@ namespace UnityAgent
                 if (sessions.Any(s => s.hidden))
                     menu.AppendAction("Unhide", _ => { SessionCatalog.SetHidden(sessions, false); Rebuild(); });
             }
+            if (sessions.Count > 0)
+                menu.AppendAction(sessions.Count == 1 ? "Copy Session" : "Copy Sessions", _ =>
+                    EditorGUIUtility.systemCopyBuffer = string.Join(Environment.NewLine + "---" + Environment.NewLine + Environment.NewLine, sessions.Select(SessionExport.Session)));
             if (single != null && single.Kind == NodeKind.Session)
                 menu.AppendAction("Show in Explorer", _ => EditorUtility.RevealInFinder(SessionStore.SessionFile(single.ProjectId, single.Session.id)));
 

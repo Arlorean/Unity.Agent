@@ -127,6 +127,7 @@ namespace UnityAgent
             var rich = Markdown.ToRichText(inline, m_Links, m_Style, m_Highlight, ref m_MatchCounter, m_CurrentMatch);
             var label = new Label(rich) { enableRichText = true };
             label.AddToClassList(cls);
+            label.selection.isSelectable = true; // select and Ctrl+C any part of a reply
             label.RegisterCallback<PointerDownEvent>(e => m_LastPointer = e.position, TrickleDown.TrickleDown);
             label.RegisterCallback<PointerUpLinkTagEvent>(e => Click(e.linkID));
             label.RegisterCallback<PointerOverLinkTagEvent>(e => Hover(e.linkID));

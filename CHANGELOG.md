@@ -4,6 +4,21 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.2] - 2026-12-09
+
+### Fixed
+- Questions about the live scene could fail with "commands are being blocked": the assistant wrapped Unity CLI
+  calls in PowerShell variables, which the permission rules refuse. It is now told (in every message, so existing
+  sessions get it too) to run each Unity CLI call as one `unity …` command with C# passed inline.
+
+### Added
+- Preferences > Unity Agent > Use MCP servers (off by default). Off: runs ignore all MCP servers
+  (`--strict-mcp-config`), so a server that isn't running can't get in the way. On: the tools of the servers in the
+  project's `.mcp.json` are allowed.
+- When commands are refused, the reply says so, with the exact commands under Copy details.
+- Selectable question and reply text, a Copy button on each question and reply (on hover), and Copy Session in the
+  session list's and the session title's right-click menus.
+
 ## [0.2.1] - 2026-12-09
 
 ### Changed

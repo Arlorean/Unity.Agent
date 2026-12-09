@@ -154,3 +154,10 @@ Sources: https://platform.claude.com/docs/en/api/models/list · https://platform
 | Inspector header | In 6000.6 each component is an internal `EditorElement` whose first child is an unnamed container holding an `IMGUIContainer` named "<Title>Header"; the editor is the internal `editor` property. Project scripts without `[HelpURL]` leave the help (?) slot empty, 43 px from the right edge, where the Claude button goes. If these internals change, the button stops (logged) and the "Ask Unity Agent About This" component menu item still works. |
 | Hierarchy icons | 6000.6 uses the new UI Toolkit Hierarchy (`Unity.Hierarchy.Editor.HierarchyWindow`). With component icons on (internal `GameObjectIconUtility.ShouldShowComponentIcons`), a row shows the icon of the first component after Transform (Transform when there is none); custom icons and prefab instance roots take priority. |
 | TreeView drag and drop | `reorderable`, `canStartDrag`, `setupDragAndDrop`, `dragAndDropUpdate`, `handleDrop` (events on `BaseVerticalCollectionView`, not in the XML docs). |
+
+## 14. MCP servers and command rules (checked 2026-12-09, Claude Code 2.1.332)
+
+- Without flags, `claude -p` loads every MCP server it can find: the project's `.mcp.json` (a server that isn't running shows as `failed`), plugin servers, and claude.ai connectors. `--strict-mcp-config` with no `--mcp-config` loads none.
+- MCP tools are allowed per server with `mcp__<server>` (unanchored `mcp__*` allow rules are ignored).
+- `PowerShell(unity *)` allows a single command whose quoted argument spans several lines, but refuses a script that first assigns the code to a variable (`$code = @'…'@`), because each statement is checked separately. A real run that wrapped `unity command script eval` this way was refused; with the rule stated in every message, the model passes the code inline and the command runs.
+- A session's system prompt is recorded on its first message and reused on resume, so rules that must reach existing sessions go in the per-message header.

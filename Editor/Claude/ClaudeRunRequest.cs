@@ -21,6 +21,10 @@ namespace UnityAgent
         /// <summary>low, medium, high, xhigh, max, or empty for the default.</summary>
         public string Effort;
         public int MaxTurns;
+        /// <summary>Load MCP servers (otherwise --strict-mcp-config with none).</summary>
+        public bool UseMcp;
+        /// <summary>MCP servers whose tools are allowed when <see cref="UseMcp"/> is on (from the project's .mcp.json).</summary>
+        public System.Collections.Generic.List<string> McpServers = new System.Collections.Generic.List<string>();
 
         /// <summary>The text written to prompt.txt and piped to Claude on stdin: mode line, selection (if any), question.</summary>
         public string BuildPrompt()

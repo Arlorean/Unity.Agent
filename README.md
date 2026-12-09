@@ -3,13 +3,13 @@
 **Install:** in Unity 6.6+, open **Window > Package Manager > + > Install package from git URL…** and paste:
 
 ```
-https://github.com/Arlorean/Unity.Agent.git#v0.2.1
+https://github.com/Arlorean/Unity.Agent.git#v0.2.2
 ```
 
 or add this line to `dependencies` in your project's `Packages/manifest.json`:
 
 ```json
-"com.arlorean.unity-agent": "https://github.com/Arlorean/Unity.Agent.git#v0.2.1"
+"com.arlorean.unity-agent": "https://github.com/Arlorean/Unity.Agent.git#v0.2.2"
 ```
 
 That's all: the project sets itself up. Open the assistant with the Claude button on the main toolbar, or **Tools > Unity Agent > Open**.
@@ -35,6 +35,8 @@ Claude Code, the Unity CLI and Unity's plugin for Claude Code are installed and 
 - Names in replies link to assets, objects and components: hover to highlight, click to select. Orange **Do it** buttons offer changes, with a confirmation.
 - Sessions are kept per project, can be searched (plain or AI search), organised in folders, hidden, and continued after restarting Unity.
 - Pick the model and effort above the prompt; set defaults, colours and figures in **Preferences > Unity Agent**.
+- Select and copy any text, or hover a question or reply and press its Copy button. Right-click a session (in the list, or its title) to copy the whole session.
+- The assistant works with the live Editor through the Unity CLI. To let it use a project's MCP servers (`.mcp.json`) as well, turn on **Use MCP servers** in Preferences (off by default).
 
 ## For the project owner
 

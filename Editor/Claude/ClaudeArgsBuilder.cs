@@ -44,12 +44,21 @@ namespace UnityAgent
             "PowerShell(Remove-Item * -Recurse *)",
         };
 
-        public static IReadOnlyList<string> AllowedTools(AssistantMode mode)
+        public static IReadOnlyList<string> AllowedTools(AssistantMode mode) => AllowedTools(mode, null);
+
+        public static IReadOnlyList<string> AllowedTools(AssistantMode mode, IEnumerable<string> mcpServers)
         {
             var list = new List<string>(AskAllowedTools);
             if (mode == AssistantMode.DoIt) list.AddRange(DoItExtraTools);
+            if (mcpServers != null)
+                foreach (var server in mcpServers)
+                    if (IsSafeServerName(server)) list.Add("mcp__" + server);
             return list;
         }
+
+        /// <summary>MCP server names go on a cmd.exe command line inside a tool rule; only allow plain identifiers.</summary>
+        public static bool IsSafeServerName(string name) =>
+            !string.IsNullOrEmpty(name) && System.Text.RegularExpressions.Regex.IsMatch(name, @"^[A-Za-z0-9_\-]{1,64}$");
 
         public static IReadOnlyList<string> DisallowedTools(AssistantMode mode) =>
             mode == AssistantMode.DoIt ? DoItDisallowedTools : AskDisallowedTools;
@@ -80,8 +89,11 @@ namespace UnityAgent
                 args.Add(settingsFile);
             }
 
+            // MCP servers only when asked for: otherwise none at all (not the project's, plugins' or the user's).
+            if (!request.UseMcp) args.Add("--strict-mcp-config");
+
             args.Add("--allowedTools");
-            args.Add(string.Join(",", AllowedTools(request.Mode)));
+            args.Add(string.Join(",", AllowedTools(request.Mode, request.UseMcp ? request.McpServers : null)));
             args.Add("--disallowedTools");
             args.Add(string.Join(",", DisallowedTools(request.Mode)));
 

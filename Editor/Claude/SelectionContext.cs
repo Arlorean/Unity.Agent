@@ -60,8 +60,15 @@ namespace UnityAgent
             "say exactly what you changed, and remind the user they can undo with Ctrl+Z or ask " +
             AssistantPaths.SupportContact + " to revert it in git.";
 
-        /// <summary>One-line mode header sent with every message (the mode can change between messages).</summary>
-        public static string ModeLine(AssistantMode mode) => "[" + (mode == AssistantMode.DoIt ? DoItRule : AskRule) + "]";
+        /// <summary>
+        /// Sent with every message too, because a resumed session keeps the system prompt from its first message.
+        /// </summary>
+        public const string CommandRule =
+            "Commands: only single commands starting with `unity` are allowed (no variables, here-strings, pipes or chaining); " +
+            "pass C# to `unity command script eval` inline as one quoted argument. Use Read/Glob/Grep for files.";
+
+        /// <summary>Short header sent with every message: the mode (it can change between messages) and the command rule.</summary>
+        public static string ModeLine(AssistantMode mode) => "[" + (mode == AssistantMode.DoIt ? DoItRule : AskRule) + " " + CommandRule + "]";
 
         public static bool HasItems(Snapshot s) => s != null && (s.Selected.Count > 0 || s.Attached.Any(g => g.Count > 0));
 

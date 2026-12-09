@@ -158,6 +158,8 @@ namespace UnityAgent
                     Model = ModelCatalog.RunId(EffectiveModel(s)),
                     Effort = EffectiveEffort(s),
                     MaxTurns = project.maxTurns,
+                    UseMcp = AgentUserSettings.Instance.useMcp,
+                    McpServers = ProjectMcpServers(),
                 };
                 var unityBin = ToolBootstrapper.UnityCliExe != null ? Path.GetDirectoryName(ToolBootstrapper.UnityCliExe) : null;
                 var dir = SessionStore.SessionDir(s.projectId, s.id);
@@ -405,11 +407,29 @@ namespace UnityAgent
                 }
                 if (turn != null) turn.outcome = "complete";
                 s.state = ReplyAsksUser(s, turn) ? SessionSchema.StateWaiting : SessionSchema.StateIdle;
+                AddDenialNotice(s, turn, live.result);
             }
 
             AssistantLog.Info($"Session {s.id} run {live.run.Record.runId} finished (stopped={stopped}, result={(live.result == null ? "none" : live.result.Subtype)}, state={s.state})");
             SessionCatalog.Save(s);
             Raise(s);
+        }
+
+        /// <summary>A short note when Claude Code refused some commands, with the exact commands for "Copy details".</summary>
+        static void AddDenialNotice(SessionRecord s, SessionItem turn, ResultEvent result)
+        {
+            if (result == null || result.Denials.Count == 0) return;
+            int n = result.Denials.Count;
+            var text = (n == 1 ? "1 command the assistant tried isn't allowed" : n + " commands the assistant tried aren't allowed") +
+                       ", so " + (n == 1 ? "it was" : "they were") + " skipped.";
+            s.items.Add(new SessionItem
+            {
+                id = NewItemId(), kind = SessionSchema.KindError, time = SessionSchema.Now(), turnId = turn?.id ?? "",
+                text = text,
+                details = AssistantLog.Redact("Blocked by the assistant's permission rules:" + Environment.NewLine + string.Join(Environment.NewLine + Environment.NewLine, result.Denials)),
+                action = "blocked",
+            });
+            AssistantLog.Info("Blocked commands: " + AssistantLog.Redact(string.Join(" | ", result.Denials)));
         }
 
         static bool HasAssistantText(SessionRecord s, SessionItem turn) =>
@@ -477,6 +497,23 @@ namespace UnityAgent
         }
 
         // ---------------- helpers ----------------
+
+        /// <summary>Server names in the project's .mcp.json (empty if there is none).</summary>
+        public static List<string> ProjectMcpServers()
+        {
+            var names = new List<string>();
+            try
+            {
+                var path = Path.Combine(AssistantPaths.ProjectRoot, ".mcp.json");
+                if (File.Exists(path) && Json.TryParse(File.ReadAllText(path), out var root))
+                {
+                    var servers = Json.Obj(root, "mcpServers");
+                    if (servers != null) names.AddRange(servers.Keys);
+                }
+            }
+            catch (Exception ex) { AssistantLog.Warn("Couldn't read .mcp.json: " + ex.Message); }
+            return names;
+        }
 
         public static string MakeTitle(string text)
         {

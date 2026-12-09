@@ -61,6 +61,11 @@ namespace UnityAgent
             page.Add(Row("Default effort", "How hard the model thinks. Higher is slower and costs more. Marked \"(default)\" in the session's effort menu.", effort));
             ModelCatalog.Changed += () => { model.Text = ModelCatalog.DisplayName(s.DefaultModel); };
 
+            page.Add(Heading("Tools"));
+            var mcp = new Toggle { value = s.useMcp };
+            mcp.RegisterValueChangedCallback(e => { s.useMcp = e.newValue; s.Save(); });
+            page.Add(Row("Use MCP servers", "Let the assistant use the MCP servers in a project's .mcp.json (for example a Unity MCP server). Off: it works with the live Editor through the Unity CLI only, and ignores MCP servers, which is faster and avoids problems when a server isn't running.", mcp));
+
             page.Add(Heading("Figures under questions and replies"));
             Toggle cost = null;
             var stats = new Toggle { value = s.showStats };

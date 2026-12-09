@@ -70,6 +70,12 @@ namespace UnityAgent
             header.Add(m_PanelToggle);
             m_Title = new Label();
             m_Title.AddToClassList("ua-session-title");
+            m_Title.AddManipulator(new ContextualMenuManipulator(evt =>
+            {
+                if (m_Session == null) return;
+                evt.menu.AppendAction("Copy Session", _ => EditorGUIUtility.systemCopyBuffer = SessionExport.Session(m_Session));
+                evt.menu.AppendAction("Copy Title", _ => EditorGUIUtility.systemCopyBuffer = m_Session.DisplayTitle);
+            }));
             header.Add(m_Title);
             var newSession = new Button(() => NewSessionRequested?.Invoke()) { tooltip = "New session (in the selected folder)" };
             newSession.AddToClassList("ua-icon-button");
@@ -685,6 +691,8 @@ namespace UnityAgent
                 q.Add(chips);
             }
             if (user.showStats) q.Add(Stats(QuestionStats(first)));
+            var question = first;
+            q.Add(CopyButton("Copy the question", () => SessionExport.Question(question)));
             turn.Add(q);
 
             // Reply block.
@@ -713,6 +721,8 @@ namespace UnityAgent
                 anyReply = true;
             }
             if (user.showStats && first.stats != null && first.stats.HasData) reply.Add(Stats(ReplyStats(first, user.showCost)));
+            var turnItem = first;
+            reply.Add(CopyButton("Copy the reply (including any problems and their details)", () => SessionExport.Reply(m_Session, turnItem)));
             if (anyReply) turn.Add(reply);
             RegisterItems(turn);
             return turn;
@@ -728,6 +738,7 @@ namespace UnityAgent
                 {
                     var l = new Label(item.text);
                     l.AddToClassList("ua-activity");
+                    l.selection.isSelectable = true;
                     return l;
                 }
                 case SessionSchema.KindError:
@@ -780,6 +791,15 @@ namespace UnityAgent
             }
             box.Add(row);
             return box;
+        }
+
+        /// <summary>A small Copy button in the top right corner of a block, shown while the pointer is over the block.</summary>
+        static Button CopyButton(string tooltip, Func<string> text)
+        {
+            var b = new Button(() => EditorGUIUtility.systemCopyBuffer = text()) { tooltip = tooltip };
+            b.AddToClassList("ua-copy-button");
+            b.Add(new Image { image = SessionTreePane.IconTex("TreeEditor.Duplicate") });
+            return b;
         }
 
         static Label Stats(string text)

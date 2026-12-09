@@ -81,6 +81,8 @@ namespace UnityAgent
         public string ResultText;
         public List<string> Errors = new List<string>();
         public int PermissionDenials;
+        /// <summary>What was refused: "Tool: command or input" (shortened).</summary>
+        public List<string> Denials = new List<string>();
         public long InputTokens = -1;
         public long OutputTokens = -1;
         public long CacheReadTokens;
@@ -301,6 +303,14 @@ namespace UnityAgent
             if (errors != null) foreach (var e in errors) if (e != null) r.Errors.Add(e as string ?? Json.Serialize(e));
             var denials = Json.Arr(obj, "permission_denials");
             r.PermissionDenials = denials?.Count ?? 0;
+            if (denials != null)
+                foreach (var d in denials)
+                {
+                    var input = Json.Obj(d, "tool_input");
+                    var what = Json.Str(input, "command") ?? Json.Str(input, "file_path") ?? Json.Str(input, "url") ?? (input != null ? Json.Serialize(input) : "");
+                    if (what.Length > 600) what = what.Substring(0, 600) + "…";
+                    r.Denials.Add((Json.Str(d, "tool_name") ?? "tool") + ": " + what);
+                }
             var usage = Json.Obj(obj, "usage");
             if (usage != null)
             {

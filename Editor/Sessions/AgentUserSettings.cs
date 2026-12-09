@@ -37,6 +37,11 @@ namespace UnityAgent
         public bool showStats = true;
         /// <summary>Also show the cost of each answer (off by default).</summary>
         public bool showCost;
+        /// <summary>
+        /// Let the assistant use MCP servers (the project's .mcp.json). Off by default: the assistant works with the
+        /// live Editor through the Unity CLI, and an MCP server that isn't running only gets in the way.
+        /// </summary>
+        public bool useMcp;
         public BlockColors colors = new BlockColors();
 
         /// <summary>Claude Code's own default model for API keys (observed: claude-opus-5-5).</summary>
