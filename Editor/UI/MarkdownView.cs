@@ -350,6 +350,7 @@ namespace UnityAgent
         /// <summary>Selects (and pings) the target. Web links open in the browser.</summary>
         public static bool Open(MdLink link)
         {
+            KeepNavigation();
             if (link.Kind == LinkKind.Web) { Application.OpenURL(link.Target); return true; }
             var obj = Resolve(link);
             if (obj == null)
@@ -371,6 +372,7 @@ namespace UnityAgent
         public static void HoverAll(IEnumerable<MdLink> links)
         {
             s_Hovered.Clear();
+            SaveProjectState();
             bool pinged = false;
             foreach (var link in links)
             {
@@ -386,6 +388,7 @@ namespace UnityAgent
         /// <summary>Selects every item that can be found.</summary>
         public static void OpenAll(IList<MdLink> links)
         {
+            KeepNavigation();
             if (links.Count == 1) { Open(links[0]); return; }
             var objects = new List<UnityEngine.Object>();
             foreach (var link in links)
@@ -402,9 +405,72 @@ namespace UnityAgent
 
         public static void Unhover()
         {
+            RestoreProjectState();
             if (s_Hovered.Count == 0) return;
             s_Hovered.Clear();
             SceneView.RepaintAll();
+        }
+
+        // Pinging an asset makes the Project window jump to its folder. Hovering is only a highlight, so the folder
+        // each Project window was showing (and the selection) are put back when the pointer leaves.
+        static List<(EditorWindow window, string folder)> s_SavedFolders;
+        static UnityEngine.Object[] s_SavedSelection;
+        static Type s_ProjectBrowserType;
+        static MethodInfo s_GetActiveFolderPath, s_ShowFolderContents, s_GetFolderInstanceID;
+
+        static bool InitProjectBrowserReflection()
+        {
+            if (s_ProjectBrowserType != null) return s_GetActiveFolderPath != null && s_ShowFolderContents != null && s_GetFolderInstanceID != null;
+            const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+            s_ProjectBrowserType = typeof(Editor).Assembly.GetType("UnityEditor.ProjectBrowser");
+            if (s_ProjectBrowserType == null) return false;
+            s_GetActiveFolderPath = s_ProjectBrowserType.GetMethod("GetActiveFolderPath", all, null, Type.EmptyTypes, null);
+            s_ShowFolderContents = s_ProjectBrowserType.GetMethods(all).FirstOrDefault(m => m.Name == "ShowFolderContents" && m.GetParameters().Length == 2);
+            s_GetFolderInstanceID = s_ProjectBrowserType.GetMethods(all).FirstOrDefault(m => m.Name == "GetFolderInstanceID" && m.IsStatic && m.GetParameters().Length == 1);
+            return s_GetActiveFolderPath != null && s_ShowFolderContents != null && s_GetFolderInstanceID != null;
+        }
+
+        /// <summary>A click really navigates and selects: don't put the old folder and selection back afterwards.</summary>
+        static void KeepNavigation()
+        {
+            s_SavedFolders = null;
+            s_SavedSelection = null;
+        }
+
+        static void SaveProjectState()
+        {
+            if (s_SavedFolders != null) return; // already saved for this hover
+            s_SavedSelection = Selection.objects;
+            s_SavedFolders = new List<(EditorWindow, string)>();
+            try
+            {
+                if (!InitProjectBrowserReflection()) return;
+                foreach (EditorWindow w in Resources.FindObjectsOfTypeAll(s_ProjectBrowserType))
+                    s_SavedFolders.Add((w, s_GetActiveFolderPath.Invoke(w, null) as string));
+            }
+            catch (Exception ex) { AssistantLog.Info("Couldn't read the Project window folder: " + ex.Message); }
+        }
+
+        static void RestoreProjectState()
+        {
+            var folders = s_SavedFolders;
+            var selection = s_SavedSelection;
+            s_SavedFolders = null;
+            s_SavedSelection = null;
+            if (folders == null) return;
+            try
+            {
+                foreach (var (w, folder) in folders)
+                {
+                    if (w == null || string.IsNullOrEmpty(folder)) continue;
+                    if ((s_GetActiveFolderPath.Invoke(w, null) as string) == folder) continue;
+                    var id = s_GetFolderInstanceID.Invoke(null, new object[] { folder });
+                    s_ShowFolderContents.Invoke(w, new[] { id, (object)false });
+                    w.Repaint();
+                }
+            }
+            catch (Exception ex) { AssistantLog.Info("Couldn't restore the Project window folder: " + ex.Message); }
+            if (selection != null && !selection.SequenceEqual(Selection.objects)) Selection.objects = selection;
         }
 
         static void DrawHover(SceneView view)

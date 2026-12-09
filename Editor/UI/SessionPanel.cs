@@ -360,11 +360,18 @@ namespace UnityAgent
             if (changed) m_Input.schedule.Execute(() => m_Input.Focus());
         }
 
+        string m_HitSignature;
+
         public void SetHit(SearchHit hit, int index, int total)
         {
-            m_Hit = hit != null && hit.Session == m_Session ? hit : null;
+            var shown = hit != null && hit.Session == m_Session ? hit : null;
             m_FindLabel.text = total == 0 ? "No matches" : index < 0 ? $"{total} matches" : $"Match {index + 1} of {total}";
             m_FindBar.style.display = total > 0 || hit != null ? DisplayStyle.Flex : DisplayStyle.None;
+            // The tree recomputes matches whenever it refreshes; only redraw and scroll when the match really changed.
+            var sig = shown == null ? "" : shown.Session.id + "|" + shown.ItemIndex + "|" + shown.MatchInItem + "|" + shown.Term;
+            if (sig == m_HitSignature && (shown == null) == (m_Hit == null)) { m_Hit = shown; return; }
+            m_HitSignature = sig;
+            m_Hit = shown;
             m_ScrollToHit = m_Hit != null;
             m_Blocks.Clear(); // highlights changed
             m_Transcript.Clear();
@@ -548,7 +555,11 @@ namespace UnityAgent
             if (m_ScrollToHit && m_Hit != null && m_ItemElements.TryGetValue(m_Hit.ItemIndex, out var target))
             {
                 m_ScrollToHit = false;
-                m_Transcript.schedule.Execute(() => m_Transcript.ScrollTo(target)).StartingIn(30);
+                m_Transcript.schedule.Execute(() =>
+                {
+                    // The transcript may have been rebuilt since; only scroll to an element that is still in it.
+                    if (target.panel != null && m_Transcript.contentContainer.Contains(target)) m_Transcript.ScrollTo(target);
+                }).StartingIn(30);
             }
             else if (running && nearBottom) ScrollToBottom();
         }
