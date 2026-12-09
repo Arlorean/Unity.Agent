@@ -145,3 +145,12 @@ Sources: https://platform.claude.com/docs/en/api/models/list · https://platform
 ## 12. Models API metadata (checked 2026-12-09)
 
 `GET /v1/models` returns, per model: `id`, `display_name` ("Claude Opus 5.5"), `line` (the family alias Claude Code accepts, e.g. `opus`), `created_at`, `max_input_tokens`, `max_tokens`, `deprecated_at`, `retires_at`, `lifecycle`, and `capabilities` including `effort.{low,medium,high,xhigh,max}.supported`. There are no descriptions, so tooltips show the id, release date and limits. The window fetches the list when it opens and caches it in `%LOCALAPPDATA%\AgentSessions\models.json`; each run passes the exact id of the newest model in the chosen family, so what's shown is what runs.
+
+## 13. Budget, Inspector and Hierarchy details (checked 2026-12-09)
+
+| Item | Result |
+|---|---|
+| Remaining credit | ⚠️ No endpoint returns a Claude Console organization's credit balance or spend limit to a normal API key. The Usage and Cost Admin API (`/v1/organizations/cost_report`) needs an Admin key; the Spend Limits API is Claude Enterprise only (https://platform.claude.com/docs/en/manage-claude/usage-cost-api, https://platform.claude.com/docs/en/manage-claude/spend-limits-api). The budget bar is therefore an estimate: recorded answer costs on this computer since the renewal day, against the monthly budget entered in Project Settings. |
+| Inspector header | In 6000.6 each component is an internal `EditorElement` whose first child is an unnamed container holding an `IMGUIContainer` named "<Title>Header"; the editor is the internal `editor` property. Project scripts without `[HelpURL]` leave the help (?) slot empty, 43 px from the right edge, where the Claude button goes. If these internals change, the button stops (logged) and the "Ask Unity Agent About This" component menu item still works. |
+| Hierarchy icons | 6000.6 uses the new UI Toolkit Hierarchy (`Unity.Hierarchy.Editor.HierarchyWindow`). With component icons on (internal `GameObjectIconUtility.ShouldShowComponentIcons`), a row shows the icon of the first component after Transform (Transform when there is none); custom icons and prefab instance roots take priority. |
+| TreeView drag and drop | `reorderable`, `canStartDrag`, `setupDragAndDrop`, `dragAndDropUpdate`, `handleDrop` (events on `BaseVerticalCollectionView`, not in the XML docs). |

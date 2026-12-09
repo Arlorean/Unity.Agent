@@ -33,6 +33,13 @@ All notable changes to this package are documented here. The format follows
 - Model and effort names, versions, limits and supported effort levels come from the Models API (cached for offline use).
 - Question and reply blocks have different colours (background and bar).
 - The session tree keeps folders open or closed across refreshes and reloads.
+- Collapsible session list (starts hidden; state remembered across Unity runs); + button for new sessions beside the title.
+- Drag sessions between folders within a project.
+- Estimated AI budget bar under the session list (owner sets the monthly budget and renewal day in Project Settings).
+- Claude button in the Inspector header of project scripts without a help link, and "Ask Unity Agent About This" in the component menu, to attach the component to the next message.
+- Context and reply buttons show the Project/Hierarchy icon of each item (Hierarchy icons follow Unity 6.3+'s component-icon rule).
+- "Saved in" paths in settings are links (click to open, right-click to copy).
+- Model menu ordered Fable, Opus, Sonnet, Haiku.
 
 ### Changed
 - "Conversation" is now "session" throughout.

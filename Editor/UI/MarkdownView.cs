@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -186,6 +187,13 @@ namespace UnityAgent
             var b = new Button(() => { if (onClick != null) onClick(); else EditorLinks.OpenAll(links); }) { tooltip = tooltip };
             b.AddToClassList("ua-chip");
             if (removable) b.AddToClassList("ua-chip-removable");
+            var icon = links.Count > 0 ? EditorLinks.IconFor(links[0]) : null;
+            if (icon != null)
+            {
+                var img = new Image { image = icon };
+                img.AddToClassList("ua-chip-icon");
+                b.Add(img);
+            }
             var label = new Label(text);
             label.AddToClassList("ua-chip-text");
             b.Add(label);
@@ -202,9 +210,19 @@ namespace UnityAgent
 
         public static Button MakeChip(MdLink link)
         {
-            var b = new Button(() => EditorLinks.Open(link)) { text = EditorLinks.ShortName(link), tooltip = EditorLinks.Describe(link) };
+            var b = new Button(() => EditorLinks.Open(link)) { tooltip = EditorLinks.Describe(link) };
             b.AddToClassList("ua-chip");
             b.AddToClassList("ua-chip-" + link.Kind.ToString().ToLowerInvariant());
+            var icon = EditorLinks.IconFor(link);
+            if (icon != null)
+            {
+                var img = new Image { image = icon };
+                img.AddToClassList("ua-chip-icon");
+                b.Add(img);
+            }
+            var label = new Label(EditorLinks.ShortName(link));
+            label.AddToClassList("ua-chip-text");
+            b.Add(label);
             b.RegisterCallback<PointerEnterEvent>(_ => EditorLinks.Hover(link));
             b.RegisterCallback<PointerLeaveEvent>(_ => EditorLinks.Unhover());
             return b;
@@ -262,6 +280,71 @@ namespace UnityAgent
                 }
             }
             return null;
+        }
+
+        /// <summary>
+        /// The icon Unity shows for the item: the Project window icon for assets, the Hierarchy icon for scene
+        /// objects (prefab instances get the prefab icon), the component's icon for components.
+        /// </summary>
+        public static Texture IconFor(MdLink link)
+        {
+            try
+            {
+                switch (link.Kind)
+                {
+                    case LinkKind.Asset:
+                        return AssetDatabase.GetCachedIcon(link.Target.TrimEnd('/'));
+                    case LinkKind.GameObject:
+                    {
+                        var go = FindGameObject(link.Target);
+                        return go != null ? HierarchyIcon(go) : EditorGUIUtility.IconContent("GameObject Icon").image;
+                    }
+                    case LinkKind.Component:
+                    {
+                        var obj = Resolve(link);
+                        if (obj is Component c) return EditorGUIUtility.ObjectContent(c, c.GetType()).image;
+                        return obj != null ? EditorGUIUtility.ObjectContent(obj, obj.GetType()).image : null;
+                    }
+                }
+            }
+            catch (Exception) { /* icons are decoration only */ }
+            return null;
+        }
+
+        static PropertyInfo s_ShowComponentIcons;
+
+        /// <summary>
+        /// The icon the Hierarchy window shows for a scene object: a custom icon if one is set, the prefab icon for
+        /// a prefab instance root, otherwise (as Unity 6.3+'s Hierarchy does) the icon of its first component after
+        /// Transform, or the Transform icon when it has no other components.
+        /// </summary>
+        public static Texture HierarchyIcon(GameObject go)
+        {
+            var custom = EditorGUIUtility.GetIconForObject(go);
+            if (custom != null) return custom;
+            if (PrefabUtility.IsAnyPrefabInstanceRoot(go)) return PrefabUtility.GetIconForGameObject(go);
+            if (ShowComponentIcons())
+            {
+                var main = go.GetComponents<Component>().FirstOrDefault(c => c != null && !(c is Transform)) ?? go.transform;
+                var icon = EditorGUIUtility.ObjectContent(main, main.GetType()).image;
+                if (icon != null) return icon;
+            }
+            return EditorGUIUtility.ObjectContent(go, typeof(GameObject)).image;
+        }
+
+        /// <summary>The Hierarchy's "component icons" option (internal; assumed on when it can't be read).</summary>
+        static bool ShowComponentIcons()
+        {
+            try
+            {
+                if (s_ShowComponentIcons == null)
+                {
+                    var t = Type.GetType("Unity.Hierarchy.Editor.GameObjectIconUtility, UnityEditor.HierarchyModule");
+                    s_ShowComponentIcons = t?.GetProperty("ShouldShowComponentIcons", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+                }
+                return s_ShowComponentIcons == null || (bool)s_ShowComponentIcons.GetValue(null);
+            }
+            catch (Exception) { return true; }
         }
 
         /// <summary>Selects (and pings) the target. Web links open in the browser.</summary>

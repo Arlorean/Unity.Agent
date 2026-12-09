@@ -16,6 +16,12 @@ namespace UnityAgent
         [Tooltip("Show the Do it mode (lets the assistant change files).")]
         public bool offerDoItMode = true;
 
+        [Tooltip("The workspace's monthly spend limit in US dollars, for the budget bar. 0 hides it.")]
+        public float monthlyBudgetUsd = 0;
+
+        [Tooltip("Day of the month the budget renews (1-28).")]
+        public int budgetRenewDay = 1;
+
         static AssistantSettings s_Instance;
         static DateTime s_LoadedStamp;
 

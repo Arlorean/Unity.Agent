@@ -77,14 +77,16 @@ namespace UnityAgent
             m_Root.schedule.Execute(Tick).Every(500);
 
             // Drag objects or assets anywhere into the window to attach them to the next message.
-            rootVisualElement.RegisterCallback<DragUpdatedEvent>(_ =>
+            rootVisualElement.RegisterCallback<DragUpdatedEvent>(e =>
             {
+                if (InTree(e.target)) return; // the session tree handles its own drags
                 if (m_Panel == null || !m_Panel.CanAcceptDrops || DragAndDrop.objectReferences.Length == 0) return;
                 DragAndDrop.visualMode = DragAndDropVisualMode.Link;
                 m_Panel.SetDropHighlight(true);
             }, TrickleDown.TrickleDown);
-            rootVisualElement.RegisterCallback<DragPerformEvent>(_ =>
+            rootVisualElement.RegisterCallback<DragPerformEvent>(e =>
             {
+                if (InTree(e.target)) return;
                 if (m_Panel == null || !m_Panel.CanAcceptDrops || DragAndDrop.objectReferences.Length == 0) return;
                 DragAndDrop.AcceptDrag();
                 m_Panel.SetDropHighlight(false);
@@ -188,6 +190,7 @@ namespace UnityAgent
             var split = new TwoPaneSplitView(0, 260, TwoPaneSplitViewOrientation.Horizontal);
             split.AddToClassList("ua-split");
             split.viewDataKey = "UnityAgent.Split";
+            m_Split = split;
             m_Tree = new SessionTreePane();
             m_Panel = new SessionPanel();
             split.Add(m_Tree);
@@ -225,12 +228,57 @@ namespace UnityAgent
                 m_Tree.Reveal(s, notify: false);
             };
             m_Panel.KeySetupRequested += () => { m_ShowKeySetupRequested = true; Refresh(); };
+            m_Panel.NewSessionRequested += () => m_Tree.RequestNewSession();
+            m_Panel.ToggleSessionListRequested += () => SetSessionListShown(!SessionListShown);
+            m_Tree.ObjectsDropped += objects => m_Panel.AddAttached(objects);
+            // Collapse the session list until the layout exists (CollapseChild needs a laid-out view).
+            split.RegisterCallback<GeometryChangedEvent>(OnSplitLaidOut);
+            m_Panel.SetSessionListShown(SessionListShown);
 
             m_Tree.Rebuild();
             var open = RestoreOpenSession();
             if (open != null) m_Tree.Reveal(open, notify: false);
             m_Panel.ShowSession(open ?? SessionCatalog.CreateDraft(""), null);
             UpdateFindBar();
+        }
+
+        // ---------------- session list shown/hidden ----------------
+
+        const string SessionListShownKey = "UnityAgent.SessionListShown";
+        TwoPaneSplitView m_Split;
+
+        /// <summary>Remembered across Unity runs; the first time, only the chat is shown.</summary>
+        static bool SessionListShown
+        {
+            get => EditorPrefs.GetBool(SessionListShownKey, false);
+            set => EditorPrefs.SetBool(SessionListShownKey, value);
+        }
+
+        void OnSplitLaidOut(GeometryChangedEvent e)
+        {
+            m_Split?.UnregisterCallback<GeometryChangedEvent>(OnSplitLaidOut);
+            if (!SessionListShown) m_Split?.CollapseChild(0);
+        }
+
+        void SetSessionListShown(bool shown)
+        {
+            SessionListShown = shown;
+            if (m_Split == null) return;
+            if (shown) m_Split.UnCollapse();
+            else m_Split.CollapseChild(0);
+            m_Panel?.SetSessionListShown(shown);
+        }
+
+        bool InTree(IEventHandler target) => m_Tree != null && target is VisualElement ve && (ve == m_Tree || m_Tree.Contains(ve));
+
+        /// <summary>Adds objects to the next message as context items (used by the Claude button on script components).</summary>
+        public static void AttachContext(UnityEngine.Object[] objects)
+        {
+            Open();
+            var w = GetWindow<AssistantWindow>();
+            w.Refresh();
+            if (w.m_Panel != null) w.m_Panel.AddAttached(objects);
+            else EditorApplication.delayCall += () => { if (w.m_Panel != null) w.m_Panel.AddAttached(objects); };
         }
 
         void UpdateFindBar()

@@ -35,9 +35,7 @@ namespace UnityAgent
             var s = AgentUserSettings.Instance;
             page.Add(Title(AssistantPaths.DisplayName));
             page.Add(Note("These settings apply to every project on this computer."));
-            var file = Note("Saved in " + SessionStore.SettingsFile);
-            file.tooltip = SessionStore.SettingsFile;
-            page.Add(file);
+            page.Add(SavedIn(SessionStore.SettingsFile, SessionStore.SettingsFile));
 
             page.Add(Heading("New sessions"));
             // Names, versions and effort levels come from the Models API (fetched when the assistant window opens).
@@ -94,6 +92,36 @@ namespace UnityAgent
             }) { text = "Reset colours", tooltip = "Back to the standard blue (Ask) and orange (Do it)" };
             reset.AddToClassList("ua-settings-button");
             page.Add(reset);
+        }
+
+        /// <summary>"Saved in &lt;path&gt;" where the path is a link: click opens the file, right-click copies the path.</summary>
+        public static VisualElement SavedIn(string shownPath, string fullPath)
+        {
+            var row = new VisualElement();
+            row.AddToClassList("ua-saved-in");
+            var label = new Label("Saved in");
+            label.AddToClassList("ua-settings-note");
+            row.Add(label);
+            row.Add(PathLink(shownPath, fullPath));
+            return row;
+        }
+
+        public static Label PathLink(string text, string fullPath)
+        {
+            var link = new Label(text) { tooltip = fullPath + System.Environment.NewLine + "Click to open. Right-click to copy the path." };
+            link.AddToClassList("ua-path-link");
+            link.RegisterCallback<ClickEvent>(e =>
+            {
+                if (e.button != 0) return;
+                if (System.IO.File.Exists(fullPath)) EditorUtility.OpenWithDefaultApp(fullPath);
+                else EditorUtility.RevealInFinder(System.IO.Path.GetDirectoryName(fullPath));
+            });
+            link.AddManipulator(new ContextualMenuManipulator(evt =>
+            {
+                evt.menu.AppendAction("Copy", _ => EditorGUIUtility.systemCopyBuffer = fullPath);
+                evt.menu.AppendAction("Show in Explorer", _ => EditorUtility.RevealInFinder(fullPath));
+            }));
+            return link;
         }
 
         public static Label Title(string text)

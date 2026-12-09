@@ -46,6 +46,15 @@ namespace UnityAgent
         public event Action<SessionRecord> SessionStarted;
         /// <summary>Asks the window to show key setup.</summary>
         public event Action KeySetupRequested;
+        /// <summary>The collapse/expand button beside the title was pressed.</summary>
+        public event Action ToggleSessionListRequested;
+        /// <summary>The + button was pressed.</summary>
+        public event Action NewSessionRequested;
+
+        readonly PanelToggleButton m_PanelToggle;
+
+        /// <summary>Points the collapse button the right way: left when the session list is shown.</summary>
+        public void SetSessionListShown(bool shown) => m_PanelToggle.PointLeft = shown;
 
         public SessionRecord Session => m_Session;
 
@@ -53,9 +62,19 @@ namespace UnityAgent
         {
             AddToClassList("ua-session-panel");
 
+            var header = new VisualElement();
+            header.AddToClassList("ua-session-header");
+            m_PanelToggle = new PanelToggleButton(() => ToggleSessionListRequested?.Invoke());
+            header.Add(m_PanelToggle);
             m_Title = new Label();
             m_Title.AddToClassList("ua-session-title");
-            Add(m_Title);
+            header.Add(m_Title);
+            var newSession = new Button(() => NewSessionRequested?.Invoke()) { tooltip = "New session (in the selected folder)" };
+            newSession.AddToClassList("ua-icon-button");
+            newSession.AddToClassList("ua-new-session");
+            newSession.Add(new Image { image = SessionTreePane.IconTex("Toolbar Plus") });
+            header.Add(newSession);
+            Add(header);
 
             m_FindBar = new VisualElement();
             m_FindBar.AddToClassList("ua-find-bar");
@@ -104,10 +123,10 @@ namespace UnityAgent
             var spacer = new VisualElement();
             spacer.AddToClassList("ua-spacer");
             controls.Add(spacer);
-            m_Model = new MenuDropdown(ModelEntries) { tooltip = "Model for the next message (* = your default)" };
+            m_Model = new MenuDropdown(ModelEntries) { tooltip = "Model" };
             m_Model.AddToClassList("ua-model");
             controls.Add(m_Model);
-            m_Effort = new MenuDropdown(EffortEntries) { tooltip = "Reasoning effort for the next message (* = your default)" };
+            m_Effort = new MenuDropdown(EffortEntries) { tooltip = "Reasoning effort" };
             m_Effort.AddToClassList("ua-effort");
             controls.Add(m_Effort);
             composer.Add(controls);
@@ -460,7 +479,7 @@ namespace UnityAgent
             {
                 var model = SessionRunner.EffectiveModel(s);
                 m_Model.Text = ModelCatalog.DisplayName(model);
-                m_Model.tooltip = "Model for the next message: " + (ModelCatalog.Resolve(model)?.Describe() ?? model);
+                m_Model.tooltip = ModelCatalog.Resolve(model)?.Describe() ?? model;
                 m_Effort.Text = ModelCatalog.Capitalize(SessionRunner.EffectiveEffort(s));
             }
             m_Send.style.display = running ? DisplayStyle.None : DisplayStyle.Flex;

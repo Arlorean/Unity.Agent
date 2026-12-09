@@ -189,3 +189,32 @@
 .ua-chip-removable:hover .ua-chip-x { opacity: 1; color: #E05555; }
 .ua-drop-target .ua-composer { background-color: rgba(61, 143, 217, 0.12); border-radius: 4px; }
 .ua-drop-target .ua-input > .unity-text-field__input { border-color: var(--ua-accent); }
+
+/* Compact tree: icon right next to the expand arrow, small even indents */
+.ua-tree .unity-tree-view__item-indent { width: 12px; }
+.ua-tree .unity-tree-view__item-toggle { margin-right: 0; }
+.ua-tree-row { padding-left: 0; border-left-width: 0; }
+.ua-tree-icon { margin-left: 0; margin-right: 3px; }
+.ua-tree-status { width: auto; min-width: 0; margin-left: 4px; }
+
+/* Session header: collapse toggle, title, new session */
+.ua-session-header { flex-direction: row; align-items: center; flex-shrink: 0; margin-bottom: 4px; }
+.ua-session-header .ua-session-title { flex-grow: 1; flex-shrink: 1; margin: 0 4px; }
+.ua-panel-toggle { width: 22px; height: 20px; padding: 2px; margin: 0; }
+.ua-panel-toggle-glyph { flex-grow: 1; }
+.ua-new-session { width: 22px; height: 20px; margin: 0; padding: 2px; }
+.ua-new-session Image { width: 16px; height: 16px; }
+
+/* Icons in buttons match the text height */
+.ua-chip-icon { width: 16px; height: 16px; margin: -1px 3px -1px -2px; flex-shrink: 0; }
+
+/* Budget bar */
+.ua-budget { margin: 4px 0 0 0; flex-shrink: 0; }
+.ua-budget .unity-progress-bar__title { font-size: 10px; }
+.ua-budget-unset { opacity: 0.6; }
+.ua-budget-low .unity-progress-bar__progress { background-color: #D9534F; }
+
+/* "Saved in <path>" link */
+.ua-saved-in { flex-direction: row; align-items: center; flex-wrap: wrap; }
+.ua-saved-in .ua-settings-note { margin: 0 4px 0 0; }
+.ua-path-link { font-size: 11px; color: #4EA1FF; border-bottom-width: 1px; border-color: rgba(78, 161, 255, 0.5); cursor: link; }

@@ -28,7 +28,8 @@ namespace UnityAgent
 
             var s = AssistantSettings.Instance;
             page.Add(AgentPreferencesProvider.Title(AssistantPaths.DisplayName));
-            page.Add(AgentPreferencesProvider.Note("Saved in ProjectSettings/UnityAgent.json. Commit it to share with the team. Each person picks their own default model and effort in Preferences > Unity Agent."));
+            page.Add(AgentPreferencesProvider.SavedIn("ProjectSettings/UnityAgent.json", AssistantPaths.ProjectSettingsFile));
+            page.Add(AgentPreferencesProvider.Note("Commit it to share with the team. Each person picks their own default model and effort in Preferences > Unity Agent."));
 
             var maxTurns = new IntegerField { value = s.maxTurns };
             maxTurns.RegisterValueChangedCallback(e =>
@@ -46,6 +47,15 @@ namespace UnityAgent
                 SessionCatalog.RaiseChanged();
             });
             page.Add(AgentPreferencesProvider.Row("Offer \"Do it\" mode", "When off, the assistant can only look and select, never change files.", doIt));
+
+            page.Add(AgentPreferencesProvider.Heading("AI budget"));
+            page.Add(AgentPreferencesProvider.Note("Anthropic doesn't let a normal API key read the remaining credit, so the bar at the bottom of the session list estimates it from the cost of answers recorded on each computer. Enter the workspace's monthly spend limit to show it."));
+            var budget = new FloatField { value = s.monthlyBudgetUsd };
+            budget.RegisterValueChangedCallback(e => { s.monthlyBudgetUsd = Mathf.Max(0, e.newValue); s.Save(); });
+            page.Add(AgentPreferencesProvider.Row("Monthly budget (US$)", "The workspace's monthly spend limit from the Claude Console. 0 means not set.", budget));
+            var renew = new SliderInt(1, 28) { value = Mathf.Clamp(s.budgetRenewDay, 1, 28), showInputField = true };
+            renew.RegisterValueChangedCallback(e => { s.budgetRenewDay = e.newValue; s.Save(); });
+            page.Add(AgentPreferencesProvider.Row("Renews on day", "Day of the month the budget starts again", renew));
 
             var buttons = new VisualElement();
             buttons.AddToClassList("ua-settings-buttons");

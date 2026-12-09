@@ -43,7 +43,7 @@ namespace UnityAgent
         readonly Toggle m_AiToggle;
         readonly MenuDropdown m_ProjectChooser;
         readonly Label m_Status;
-        readonly Button m_NewSession;
+        readonly ProgressBar m_Budget;
         readonly TreeView m_Tree;
         readonly Dictionary<string, int> m_Ids = new Dictionary<string, int>();
         readonly Dictionary<int, SessionNode> m_Nodes = new Dictionary<int, SessionNode>();
@@ -124,9 +124,6 @@ namespace UnityAgent
             // Toolbar.
             var bar = new VisualElement();
             bar.AddToClassList("ua-tree-toolbar");
-            m_NewSession = new Button(NewSession) { text = "New Session", tooltip = "Start a new session (in the selected folder)" };
-            m_NewSession.AddToClassList("ua-primary");
-            bar.Add(m_NewSession);
             bar.Add(new Button(NewFolder) { text = "New Folder", tooltip = "Add a folder (inside the selected folder)" });
             var spacer = new VisualElement();
             spacer.AddToClassList("ua-spacer");
@@ -147,6 +144,11 @@ namespace UnityAgent
                 bindItem = BindRow,
             };
             m_Tree.AddToClassList("ua-tree");
+            m_Tree.reorderable = true;
+            m_Tree.canStartDrag += CanStartDrag;
+            m_Tree.setupDragAndDrop += SetupDrag;
+            m_Tree.dragAndDropUpdate += args => DropTarget(args, out _, out _) ? DragVisualMode.Move : IsExternalDrop(args) ? DragVisualMode.Link : DragVisualMode.Rejected;
+            m_Tree.handleDrop += HandleDrop;
             m_Tree.selectionChanged += _ => OnSelectionChanged();
             m_Tree.RegisterCallback<KeyDownEvent>(e =>
             {
@@ -155,6 +157,13 @@ namespace UnityAgent
                 else if (e.keyCode == KeyCode.F2) { BeginRename(SelectedNodes().FirstOrDefault()); e.StopPropagation(); }
             });
             Add(m_Tree);
+
+            // Footer: how much of the monthly AI budget is left (estimate).
+            m_Budget = new ProgressBar { lowValue = 0, highValue = 100 };
+            m_Budget.AddToClassList("ua-budget");
+            Add(m_Budget);
+            UpdateBudget();
+            schedule.Execute(UpdateBudget).Every(5000);
 
             UpdateChooser();
             schedule.Execute(AnimateRunning).Every(300);
@@ -207,8 +216,6 @@ namespace UnityAgent
                 m_ProjectChooser.Text = p.name;
                 m_ProjectChooser.tooltip = p.path;
             }
-            bool ownProject = ShowingAllProjects || m_ProjectFilter == SessionCatalog.CurrentProjectId;
-            m_NewSession.tooltip = ownProject ? "Start a new session (in the selected folder)" : "Start a new session in the project open in this Editor";
         }
 
         // ---------------- building ----------------
@@ -373,10 +380,10 @@ namespace UnityAgent
             parts.rename.AddToClassList("ua-tree-rename");
             parts.rename.style.display = DisplayStyle.None;
             parts.meta.AddToClassList("ua-tree-meta");
-            row.Add(parts.status);
             row.Add(parts.icon);
             row.Add(parts.name);
             row.Add(parts.rename);
+            row.Add(parts.status);
             row.Add(parts.meta);
             row.userData = parts;
 
@@ -438,6 +445,7 @@ namespace UnityAgent
                 {
                     var p = SessionCatalog.Project(node.ProjectId);
                     parts.icon.image = IconTex("UnityLogo");
+                    parts.icon.tintColor = Color.white;
                     row.AddToClassList("ua-tree-project");
                     if (node.IsCurrentProject) row.AddToClassList("ua-tree-current");
                     row.tooltip = (p?.path ?? "") + (node.IsCurrentProject ? "\n(open in this Editor)" : "");
@@ -445,6 +453,7 @@ namespace UnityAgent
                 }
                 case NodeKind.Folder:
                     parts.icon.image = IconTex("Folder Icon");
+                    parts.icon.tintColor = Color.white;
                     row.AddToClassList("ua-tree-folder");
                     break;
                 default:
@@ -452,6 +461,8 @@ namespace UnityAgent
                     var s = node.Session;
                     bool doIt = s.Mode == AssistantMode.DoIt;
                     parts.icon.image = IconTex(doIt ? "editicon.sml" : "scenevis_visible_hover");
+                    // Ask is blue, Do it is orange (the colours of the mode buttons).
+                    parts.icon.tintColor = doIt ? new Color(1f, 0.68f, 0.3f) : new Color(0.5f, 0.75f, 1f);
                     row.AddToClassList(doIt ? "ua-tree-doit" : "ua-tree-ask");
                     if (s.hidden) row.AddToClassList("ua-tree-hidden");
                     parts.meta.text = node.MatchCount > 0 ? node.MatchCount.ToString() : Ago(s.UpdatedUtc);
@@ -702,7 +713,8 @@ namespace UnityAgent
             return node.Kind == NodeKind.Folder ? node.FolderId : node.Kind == NodeKind.Session ? node.Session.folderId ?? "" : "";
         }
 
-        void NewSession()
+        /// <summary>Starts a new session in the selected folder (the + button beside the session title).</summary>
+        public void RequestNewSession()
         {
             if (!ShowingAllProjects && m_ProjectFilter != SessionCatalog.CurrentProjectId) SetProjectFilter(SessionCatalog.CurrentProjectId);
             NewSessionRequested?.Invoke(TargetFolderForNew());
@@ -765,6 +777,99 @@ namespace UnityAgent
             menu.AppendAction("Unhide All Sessions", _ => UnhideAll());
             menu.AppendSeparator();
             menu.AppendAction("Delete…",_ => DeleteSelected(at), sessions.Count + folders.Count > 0 ? DropdownMenuAction.Status.Normal : DropdownMenuAction.Status.Disabled);
+        }
+
+        // ---------------- moving sessions by drag and drop ----------------
+
+        const string DragKey = "UnityAgent.Sessions";
+
+        bool CanStartDrag(CanStartDragArgs args)
+        {
+            if (m_RenamingId >= 0) return false;
+            var nodes = args.selectedIds.Where(m_Nodes.ContainsKey).Select(id => m_Nodes[id]).ToList();
+            return nodes.Count > 0 && nodes.All(n => n.Kind == NodeKind.Session) && nodes.Select(n => n.ProjectId).Distinct().Count() == 1;
+        }
+
+        StartDragArgs SetupDrag(SetupDragAndDropArgs args)
+        {
+            var sessions = args.selectedIds.Where(m_Nodes.ContainsKey).Select(id => m_Nodes[id].Session).Where(s => s != null).ToList();
+            var start = new StartDragArgs(sessions.Count == 1 ? sessions[0].DisplayTitle : sessions.Count + " sessions", DragVisualMode.Move);
+            start.SetGenericData(DragKey, sessions);
+            return start;
+        }
+
+        static bool IsExternalDrop(HandleDragAndDropArgs args) =>
+            args.dragAndDropData.GetGenericData(DragKey) == null && DragAndDrop.objectReferences.Length > 0;
+
+        /// <summary>Where dropped sessions would go: a folder (or the top level) in the same project only.</summary>
+        bool DropTarget(HandleDragAndDropArgs args, out List<SessionRecord> sessions, out string folderId)
+        {
+            folderId = "";
+            sessions = args.dragAndDropData.GetGenericData(DragKey) as List<SessionRecord>;
+            if (sessions == null || sessions.Count == 0) return false;
+            var projectId = sessions[0].projectId;
+            if (args.parentId < 0 || !m_Nodes.TryGetValue(args.parentId, out var parent))
+            {
+                // Top level: only meaningful when one project is shown.
+                if (ShowingAllProjects || m_ProjectFilter != projectId) return false;
+                return true;
+            }
+            if (parent.ProjectId != projectId) return false; // never move between projects
+            switch (parent.Kind)
+            {
+                case NodeKind.Project: folderId = ""; return true;
+                case NodeKind.Folder: folderId = parent.FolderId; return true;
+                default: folderId = parent.Session?.folderId ?? ""; return true;
+            }
+        }
+
+        /// <summary>Objects dragged onto the tree from Unity (not sessions): handed to the window as context items.</summary>
+        public event Action<UnityEngine.Object[]> ObjectsDropped;
+
+        DragVisualMode HandleDrop(HandleDragAndDropArgs args)
+        {
+            if (DropTarget(args, out var sessions, out var folderId))
+            {
+                SessionCatalog.MoveSessions(sessions, folderId);
+                if (!string.IsNullOrEmpty(folderId))
+                {
+                    m_Expanded?.Add("f:" + sessions[0].projectId + "/" + folderId);
+                    foreach (var f in AncestorFolders(sessions[0])) m_Expanded?.Add("f:" + sessions[0].projectId + "/" + f);
+                }
+                Rebuild();
+                if (sessions.Count == 1) Reveal(sessions[0], notify: false);
+                return DragVisualMode.Move;
+            }
+            if (IsExternalDrop(args))
+            {
+                ObjectsDropped?.Invoke(DragAndDrop.objectReferences);
+                return DragVisualMode.Link;
+            }
+            return DragVisualMode.Rejected;
+        }
+
+        // ---------------- budget ----------------
+
+        void UpdateBudget()
+        {
+            var b = BudgetEstimate.Compute();
+            if (!b.HasBudget)
+            {
+                m_Budget.value = 0;
+                m_Budget.title = "AI budget: not set";
+                m_Budget.tooltip = "The project owner can set the monthly AI budget and its renewal day in Project Settings > " + AssistantPaths.DisplayName + " to see how much is left here.";
+                m_Budget.AddToClassList("ua-budget-unset");
+                return;
+            }
+            m_Budget.RemoveFromClassList("ua-budget-unset");
+            float left = Mathf.Clamp01(1f - (float)(b.Spent / b.Budget));
+            m_Budget.value = left * 100f;
+            m_Budget.title = "AI budget: " + Mathf.RoundToInt(left * 100f) + "% left";
+            m_Budget.EnableInClassList("ua-budget-low", left < 0.15f);
+            var money = AgentUserSettings.Instance.showCost ? $" (${b.Spent:0.00} of ${b.Budget:0.00})" : "";
+            m_Budget.tooltip = $"About {Mathf.RoundToInt((1 - left) * 100)}% of this month's AI budget used{money}.\n" +
+                               $"Renews on {b.Renews.ToLocalTime():d MMMM yyyy}.\n" +
+                               "Estimated from answers recorded on this computer since " + b.PeriodStart.ToLocalTime().ToString("d MMMM") + "; other people's use isn't included.";
         }
 
         string FolderPath(string projectId, FolderRecord f)

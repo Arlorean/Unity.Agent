@@ -63,10 +63,19 @@ namespace UnityAgent
             }
         }
 
-        /// <summary>The newest model of each family, newest first: what the model menu offers.</summary>
+        /// <summary>
+        /// The newest model of each family, most capable family first (Fable, Opus, Sonnet, Haiku, then any others
+        /// newest first): what the model menu offers.
+        /// </summary>
         public static List<ModelInfo> Latest() =>
             Models.Where(m => !string.IsNullOrEmpty(m.Line)).GroupBy(m => m.Line).Select(g => g.OrderByDescending(m => m.Created).First())
-                  .OrderByDescending(m => m.Created).ToList();
+                  .OrderBy(m => FamilyRank(m.Line)).ThenByDescending(m => m.Created).ToList();
+
+        static int FamilyRank(string line)
+        {
+            int i = Array.IndexOf(AgentUserSettings.ModelAliases, (line ?? "").ToLowerInvariant());
+            return i < 0 ? int.MaxValue : i;
+        }
 
         /// <summary>The model a session value (family alias or full id) refers to, or null if unknown.</summary>
         public static ModelInfo Resolve(string value)
