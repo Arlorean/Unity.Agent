@@ -50,7 +50,13 @@ namespace UnityAgent
             if (status == 200)
                 return new KeyCheckResult { Outcome = KeyCheck.Valid, Message = "Key works.", Details = details };
             if (status == 401 || status == 403)
-                return new KeyCheckResult { Outcome = KeyCheck.Invalid, Message = "That key didn't work.", Details = details };
+                return new KeyCheckResult
+                {
+                    Outcome = KeyCheck.Invalid,
+                    Message = "That key didn't work. It may have been deleted in the Claude Console, or not copied in full. " +
+                              "A key can only be copied when it's created, so you may need to create a new one.",
+                    Details = details,
+                };
             if (IsOutOfCredit(status, body))
                 return new KeyCheckResult { Outcome = KeyCheck.NoCredit, Message = "The key works, but the AI budget has run out. Please tell " + AssistantPaths.SupportContact + ".", Details = details };
             return new KeyCheckResult { Outcome = KeyCheck.Unexpected, Message = "Couldn't check the key right now. Please try again in a minute.", Details = details };
