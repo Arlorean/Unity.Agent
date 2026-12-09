@@ -188,6 +188,7 @@ namespace UnityAgent
                 m_Panel.ShowSession(draft, null);
                 UpdateFindBar();
             };
+            m_Tree.OpenSession = () => m_Panel.Session;
             m_Panel.StepRequested += d => m_Tree.Step(d);
             m_Panel.SessionStarted += s =>
             {

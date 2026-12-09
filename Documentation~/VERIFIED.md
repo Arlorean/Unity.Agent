@@ -126,3 +126,18 @@ Sources: https://platform.claude.com/docs/en/api/models/list · https://platform
 - **Unity plugin from claude.ai**: an organization can sync the Unity plugin to users as `unity@synced`. The package accepts any enabled `unity@…` plugin and only runs updates for its own `unity@unity-agent-plugin` install.
 - **Headless permission check** (Claude Code 2.1.332, Ask mode flags): `unity --version` ran via the Bash tool; `Edit`/`Write` were absent from the session's tools; a `PowerShell` `Get-ChildItem` call was denied by `dontAsk`.
 - **Bad key**: with an invalid `ANTHROPIC_API_KEY`, the stream contains an `assistant` message with `"error":"authentication_failed"` and text "Invalid API key · Fix external API key", then a `result` with `is_error:true`. The window shows the friendly "key isn't working" message and the key setup.
+
+## 11. Added for sessions (0.2.0), checked 2026-12-09
+
+| Item | Result |
+|---|---|
+| `--effort <level>` | ✅ In `claude --help` (2.1.332): low, medium, high, xhigh, max. Passed per run, so it can change mid-session. |
+| `--model` on `--resume` | ✅ Each run passes its own flags; a resumed session runs with the new model. |
+| Concurrent runs | One `claude -p` process per session, each with its own `--resume` id and output folder. Two runs never resume the same session at once (the window blocks it). |
+| Resume after reboot | ✅ Claude Code keeps sessions on disk (per working directory); `--resume <id>` from the project folder continues them. A run that was cut off by a reboot has no `result` line; the window marks it interrupted. |
+| Usage figures | ✅ The `result` line carries `usage.input_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens`, `output_tokens`, `duration_api_ms`, `duration_ms`, `num_turns`, `total_cost_usd` (fixture test). |
+| AI search | `claude --bare -p --output-format json --model haiku --tools "" --max-turns 1 --no-session-persistence`, prompt on stdin. `--bare` reads only `ANTHROPIC_API_KEY` and skips plugins, hooks and CLAUDE.md, which keeps it fast and cheap. |
+| UI Toolkit rich-text links | ⚠️ `<link="id">` tags with `PointerUpLinkTagEvent`, `PointerOverLinkTagEvent` and `PointerOutLinkTagEvent` are in the **`UnityEngine.UIElements.Experimental`** namespace in 6000.6. They work (checked in the Editor), but may change in a later Unity version; the buttons under each reply are the fallback. |
+| `TreeView` | ✅ `SetRootItems`, `selectionType = Multiple`, `selectedIds`, `SetSelectionByIdWithoutNotify`, `ExpandItem`, `ScrollToItemById` in 6000.6. `selectionChanged` also fires after a rebuild, so the window ignores re-selection of the session it already shows. |
+| Recycle Bin | `SHFileOperationW` with `FO_DELETE` + `FOF_ALLOWUNDO` (P/Invoke). Restoring the folder from the Recycle Bin brings the session back. |
+| Claude icon | From `https://claude.ai/images/claude_app_icon.png`: the spark cut out onto transparency at 16/32/64 px, loaded at runtime from `Icons~`. Claude and the spark are Anthropic trademarks. |

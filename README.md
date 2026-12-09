@@ -23,18 +23,24 @@ Everything it needs (Claude Code, the Unity CLI, the Unity plugin) installs and 
 Add to `Packages/manifest.json`:
 
 ```json
-"com.arlorean.unity-agent": "https://github.com/Arlorean/Unity.Agent.git#v0.1.0"
+"com.arlorean.unity-agent": "https://github.com/Arlorean/Unity.Agent.git#v0.2.0"
 ```
 
 Then, once per project, run **Tools > Unity Agent > Project Setup** and commit what it creates. See **[Documentation~/OWNER-GUIDE.md](Documentation~/OWNER-GUIDE.md)** for the full setup, key distribution and releasing.
 
 ## Using it
 
-- **Open**: Tools > Unity Agent > Open, or the main toolbar button. Unity hides custom toolbar buttons until you turn them on: right-click the main toolbar and tick **Unity Agent/Open Assistant**.
+- **Open**: Tools > Unity Agent > Open, or the Claude button on the main toolbar. Unity hides custom toolbar buttons until you turn them on: right-click the main toolbar and tick **Unity Agent/Open Assistant**.
 - **First use**: paste the AI key, or import the `.aikey` file you were sent and type its passphrase.
-- **Ask**: type a question and press Enter (Shift+Enter for a new line). Select things in the Editor first if your question is about "this".
-- **Do it**: lets the assistant change files. Undo with Ctrl+Z, or ask the owner to revert in git.
-- **Stop** ends the current answer. **New conversation** starts fresh.
+- **Sessions**: the left side lists every session for this project (and your other projects), newest first, in folders you can create. **New Session** starts one in the selected folder. Right-click for rename, move, hide/unhide, show hidden, and delete (sessions go to the Recycle Bin, so you can restore them). A spinning mark means a session is working; an orange dot means it's waiting for you. Several sessions can work at once, and they carry on after Unity or Windows restarts.
+- **Ask**: type a question and press Enter (Shift+Enter for a new line). If something is selected in the Editor, it's sent along and shown under your question.
+- **Do it**: lets the assistant change files. Switch at any time; replies in Ask mode offer changes as orange **Do it** buttons. Undo with Ctrl+Z, or ask the owner to revert in git.
+- **Model and effort**: pick them per session at the top; a change applies from the next message on. Defaults for new sessions are in **Preferences > Unity Agent**, along with the block colours and whether time and token figures are shown.
+- **Links**: names in replies link to assets, objects and components. Hover to highlight, click to select.
+- **Search**: type in the box above the tree to filter sessions as you type and step through matches with Previous/Next. Turn on **AI** and press Enter to search by meaning (uses a little AI credit). Choose **This project** or **All projects**.
+- **Stop** ends the current answer.
+
+Session history is stored per Windows user in `%LOCALAPPDATA%\AgentSessions`, in a tool-neutral format described in [Documentation~/SESSION-STORE.md](Documentation~/SESSION-STORE.md).
 
 ## Menu
 

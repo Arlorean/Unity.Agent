@@ -27,7 +27,7 @@ namespace UnityAgent
                 EditorGUILayout.LabelField("Saved in ProjectSettings/UnityAgent.json. Commit it to share with the team.", EditorStyles.miniLabel);
                 EditorGUILayout.Space();
 
-                var model = EditorGUILayout.DelayedTextField(new GUIContent("Model override", "Optional. A Claude Code model alias (fable, opus, sonnet, haiku) or full model name. Empty uses Claude Code's default."), s.model);
+                var model = EditorGUILayout.DelayedTextField(new GUIContent("Team fallback model", "Used when a session's model is Default (each person sets their own default in Preferences > Unity Agent). An alias (fable, opus, sonnet, haiku) or a full model name. Empty uses Claude Code's default."), s.model);
                 if (!string.IsNullOrWhiteSpace(model) && !ClaudeArgsBuilder.IsSafeModelName(model))
                     EditorGUILayout.HelpBox("Model names may only contain letters, numbers and . _ - : [ ]", MessageType.Warning);
 

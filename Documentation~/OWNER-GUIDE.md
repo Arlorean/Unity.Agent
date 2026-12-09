@@ -20,10 +20,10 @@ This is for the person who looks after the tool (the "owner"). Teammates only ev
 In the project's `Packages/manifest.json`, add to `dependencies`:
 
 ```json
-"com.arlorean.unity-agent": "https://github.com/Arlorean/Unity.Agent.git#v0.1.0"
+"com.arlorean.unity-agent": "https://github.com/Arlorean/Unity.Agent.git#v0.2.0"
 ```
 
-Always **pin to a tag** (`#v0.1.0`). Without a tag, everyone gets whatever is on the default branch when their Unity resolves packages.
+Always **pin to a tag** (`#v0.2.0`). Without a tag, everyone gets whatever is on the default branch when their Unity resolves packages.
 
 ## 4. Per-project setup (once per project)
 
@@ -90,4 +90,13 @@ If IT installs and updates the tools itself, set the user or machine environment
 
 - **Tools > Unity Agent > Diagnostics** shows every setup step, the paths in use, whether a key is stored (never the key itself), `claude doctor` and `unity doctor` output and the last 200 log lines. **Copy all** puts it on the clipboard. **Re-run setup** starts the background setup again.
 - Teammates see "Please tell Adam" plus a **Copy details** button; ask them to paste those details to you.
-- Logs: `<project>/Library/AIAssistant/logs/`. Each question's raw output: `<project>/Library/AIAssistant/runs/<id>/` (the last 20 are kept). Anything that looks like an Anthropic key is redacted before logging.
+- Logs: `<project>/Library/AIAssistant/logs/`. Anything that looks like an Anthropic key is redacted before logging.
+- Session history: `%LOCALAPPDATA%\AgentSessions\projects\<project>\sessions\<session>\session.json`, with each question's raw agent output under `runs\` (the last 10 per session are kept). Right-click a session > **Show in Explorer** to jump there. The format is in `SESSION-STORE.md`.
+- Deleted sessions are in the Windows Recycle Bin; restore the folder and it reappears in the tree.
+
+## 10. Costs
+
+- Each question costs what Claude uses for it; the figures under each reply show tokens and cost (turn them off in **Preferences > Unity Agent**).
+- **AI search** sends a compact copy of the searched sessions to a small, fast model each time you press Enter with AI on. Plain search is free.
+- Several sessions can run at once; each running session is its own Claude process and costs separately.
+- The model and effort for new sessions are set per person in **Preferences > Unity Agent**. The Project Settings model (if set) is used when a person leaves theirs on Default.

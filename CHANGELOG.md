@@ -4,6 +4,29 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-09
+
+### Added
+- Session history for every project, shared per Windows user in `%LOCALAPPDATA%\AgentSessions`
+  in a tool-neutral format (see `Documentation~/SESSION-STORE.md`), shown as a tree of projects,
+  nested folders and sessions, newest first.
+- Several sessions can run at once. Sessions continue after script reloads, Editor restarts and
+  reboots (`claude --resume`). The tree shows which are running and which are waiting for you.
+- Hide and unhide sessions; delete sessions and folders to the Windows Recycle Bin.
+- Search as you type across a project or all projects, with match highlighting and Previous/Next
+  across sessions; optional AI search that matches meaning and misspellings.
+- Mode (Ask / Do it), model and effort per session, changeable at any point (applies from then on).
+- Time, token and cost figures under each question and reply (can be turned off).
+- Preferences > Unity Agent: default model and effort for new sessions, block colours, figures on/off.
+- Replies render Markdown, including tables. Links to assets, scene objects and components select
+  them; hovering highlights them in the Project/Hierarchy windows and Scene view. Do it actions
+  appear as distinct orange buttons.
+- The current selection is sent only when something is selected, and shown under the question.
+- Claude icon for the window, and an icon-only main toolbar button.
+
+### Changed
+- "Conversation" is now "session" throughout.
+
 ## [0.1.0] - 2026-12-09
 
 ### Added

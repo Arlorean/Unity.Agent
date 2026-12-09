@@ -63,6 +63,8 @@ namespace UnityAgent
         public event Action<SearchHit> HitChanged;
         /// <summary>"New Session" pressed: the folder to create it in (empty for the project's top level).</summary>
         public event Action<string> NewSessionRequested;
+        /// <summary>The session shown on the right, so find-as-you-type can stay in it when it matches.</summary>
+        public Func<SessionRecord> OpenSession;
 
         public SessionTreePane()
         {
@@ -194,10 +196,13 @@ namespace UnityAgent
             m_Tree.Rebuild();
             if (m_FirstBuild || IsSearching)
             {
-                // Open the current project by default; open everything that matches while searching.
+                // Open the current project by default (once it has something in it); open everything that matches while searching.
                 foreach (var r in roots)
-                    if (IsSearching || m_Nodes[r.id].IsCurrentProject) m_Tree.ExpandItem(r.id, IsSearching);
-                m_FirstBuild = false;
+                {
+                    if (!IsSearching && !(m_Nodes[r.id].IsCurrentProject && r.hasChildren)) continue;
+                    m_Tree.ExpandItem(r.id, IsSearching);
+                    if (!IsSearching) m_FirstBuild = false;
+                }
             }
             m_Tree.SetSelectionByIdWithoutNotify(selected.Where(m_Nodes.ContainsKey));
             m_Rebuilding = false;
@@ -385,12 +390,10 @@ namespace UnityAgent
             if (nodes.Count == 1 && nodes[0].Kind == NodeKind.Session)
             {
                 var s = nodes[0].Session;
+                // Already showing a match in this session: keep the position (selection events also fire after rebuilds).
+                if (IsSearching && CurrentHit >= 0 && CurrentHit < Hits.Count && Hits[CurrentHit].Session == s) return;
                 SessionSelected?.Invoke(s);
-                if (IsSearching)
-                {
-                    int first = Hits.FindIndex(h => h.Session == s);
-                    SetCurrentHit(first);
-                }
+                if (IsSearching) SetCurrentHit(Hits.FindIndex(h => h.Session == s));
             }
         }
 
@@ -449,6 +452,16 @@ namespace UnityAgent
                 m_Status.text = IsSearching ? (Hits.Count == 0 ? "No matches" : $"{Hits.Count} match{(Hits.Count == 1 ? "" : "es")} in {Hits.Select(h => h.Session).Distinct().Count()} session(s)") : "";
 
             int keep = previous == null ? -1 : Hits.FindIndex(h => h.Session == previous.Session && h.ItemIndex == previous.ItemIndex && h.MatchInItem == previous.MatchInItem);
+            if (keep < 0 && Hits.Count > 0 && (!AiMode || m_AiHits != null))
+            {
+                // Find as you type: stay in the open session if it matches, otherwise go to the first match.
+                var open = SelectedNodes().FirstOrDefault(n => n.Kind == NodeKind.Session)?.Session ?? OpenSession?.Invoke();
+                keep = open != null ? Hits.FindIndex(h => h.Session == open) : -1;
+                if (keep < 0) keep = 0;
+                CurrentHit = keep;
+                Reveal(Hits[keep].Session, notify: false);
+                if (Hits[keep].Session != open) SessionSelected?.Invoke(Hits[keep].Session);
+            }
             CurrentHit = keep;
             HitChanged?.Invoke(CurrentHit >= 0 ? Hits[CurrentHit] : null);
         }
