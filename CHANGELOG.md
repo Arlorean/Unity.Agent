@@ -4,6 +4,13 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.7] - 2026-12-11
+
+### Fixed
+- The chat no longer gets stuck on "Thinking…" after Unity moves its window to another panel (for example when
+  it is docked or maximized). The answer had arrived, but the chat had stopped listening for changes, so it only
+  appeared when the next question was sent, and Stop did nothing because the run had already finished.
+
 ## [0.2.6] - 2026-12-09
 
 ### Fixed

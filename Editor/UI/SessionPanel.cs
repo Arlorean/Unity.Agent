@@ -163,20 +163,36 @@ namespace UnityAgent
             m_ContextRow.AddToClassList("ua-context-row");
             composer.Add(m_ContextRow);
 
+            // Docking or maximizing the window detaches this element and attaches it again, so the two must pair up.
+            RegisterCallback<AttachToPanelEvent>(_ => StartListening());
+            RegisterCallback<DetachFromPanelEvent>(_ => StopListening());
+            RefreshContextRow();
+            schedule.Execute(() => { if (m_Dirty) Render(); }).Every(100);
+            schedule.Execute(AnimateThinking).Every(300);
+        }
+
+        void StartListening()
+        {
             SessionRunner.SessionChanged += OnSessionChanged;
             AgentUserSettings.Changed += OnSettingsChanged;
             ModelCatalog.Changed += MarkDirty;
             Selection.selectionChanged += OnEditorSelectionChanged;
-            RegisterCallback<DetachFromPanelEvent>(_ =>
-            {
-                SessionRunner.SessionChanged -= OnSessionChanged;
-                AgentUserSettings.Changed -= OnSettingsChanged;
-                ModelCatalog.Changed -= MarkDirty;
-                Selection.selectionChanged -= OnEditorSelectionChanged;
-            });
+            CatchUp();
+        }
+
+        void StopListening()
+        {
+            SessionRunner.SessionChanged -= OnSessionChanged;
+            AgentUserSettings.Changed -= OnSettingsChanged;
+            ModelCatalog.Changed -= MarkDirty;
+            Selection.selectionChanged -= OnEditorSelectionChanged;
+        }
+
+        /// <summary>Redraws what may have changed while nothing was listening.</summary>
+        void CatchUp()
+        {
             RefreshContextRow();
-            schedule.Execute(() => { if (m_Dirty) Render(); }).Every(100);
-            schedule.Execute(AnimateThinking).Every(300);
+            MarkDirty();
         }
 
         void OnSettingsChanged()
