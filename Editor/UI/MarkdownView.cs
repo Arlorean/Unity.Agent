@@ -175,7 +175,8 @@ namespace UnityAgent
                 {
                     var l = link;
                     Button b = null;
-                    b = new Button(() => m_OnDoIt(l, new Vector2(b.worldBound.x, b.worldBound.yMax))) { text = "⚡ Do it: " + l.Label, tooltip = "Lets the assistant change your project:\n" + l.Target };
+                    var text = "⚡ Do it: " + l.Label;
+                    b = new Button(() => m_OnDoIt(l, new Vector2(b.worldBound.x, b.worldBound.yMax))) { text = text, tooltip = text + "\n\nLets the assistant change your project:\n" + l.Target };
                     b.AddToClassList("ua-doit-button");
                     row.Add(b);
                 }

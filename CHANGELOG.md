@@ -4,6 +4,12 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.8] - 2026-12-14
+
+### Fixed
+- A "Do it" button in a reply no longer spills past its edge when the window is narrow. Its text is cut short
+  with "…", so the ⚡ and the start of the action still show, and the tooltip gives the full text.
+
 ## [0.2.7] - 2026-12-11
 
 ### Fixed
