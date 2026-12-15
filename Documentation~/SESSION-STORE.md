@@ -69,7 +69,7 @@ whose `turnId` is that user item's `id`.
 | `user` | A question. `mode`, `model`, `effort`: what it ran with. `context`: the editor context text sent with it (empty when nothing was selected). `contextRefs[]`: `{ kind: asset\|object\|component, path, label }`. `stats`: `{ inputTokens, cacheReadTokens, cacheCreationTokens, outputTokens, apiMs, durationMs, costUsd, agentTurns }` (`-1` when unknown). `outcome`: `running`, `complete`, `stopped`, `error`, `interrupted`. |
 | `assistant` | Reply text as Markdown. `messageId`: the agent's message id. |
 | `activity` | A plain-language progress line ("Looking through project files…"). |
-| `error` | A plain-language error. `details`: technical text for "Copy details". `action`: `key-setup`, `sign-in` or empty. |
+| `error` | A plain-language error. `details`: technical text for "Copy details". `action`: `key-setup`, `sign-in`, `try-again`, `blocked` or empty. |
 | `notice` | A short note ("Stopped."). |
 | `setting` | Mode/model/effort changed from here on. `mode`, `model`, `effort`: the new values. |
 

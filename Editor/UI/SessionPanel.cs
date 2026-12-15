@@ -646,7 +646,7 @@ namespace UnityAgent
                 if (item.stats != null) sb.Append(item.stats.outputTokens).Append(',').Append(item.stats.apiMs).Append(';');
                 if (m_Hit != null && m_Hit.ItemIndex == i) sb.Append("hit").Append(m_Hit.MatchInItem).Append(m_Hit.Term);
             }
-            sb.Append(running).Append(user.showStats).Append(user.showCost).Append(m_Hit?.Term);
+            sb.Append(running).Append(CanTryAgain(s.items[group[0]].id)).Append(user.showStats).Append(user.showCost).Append(m_Hit?.Term);
             return sb.ToString();
         }
 
@@ -731,7 +731,7 @@ namespace UnityAgent
             }
             if (running)
             {
-                var thinking = new Label("Thinking…");
+                var thinking = new Label(SessionRunner.ProgressText(s.id));
                 thinking.AddToClassList("ua-thinking");
                 reply.Add(thinking);
                 anyReply = true;
@@ -791,6 +791,15 @@ namespace UnityAgent
             return e;
         }
 
+        bool CanTryAgain(string turnId) => SessionRunner.CanTryAgain(m_Session, turnId);
+
+        void TryAgain()
+        {
+            SessionRunner.TryAgain(m_Session);
+            MarkDirty();
+            ScrollToBottom();
+        }
+
         VisualElement ErrorBox(SessionItem item)
         {
             var box = new VisualElement();
@@ -800,6 +809,7 @@ namespace UnityAgent
             row.AddToClassList("ua-error-actions");
             if (item.action == "key-setup") row.Add(new Button(() => KeySetupRequested?.Invoke()) { text = "Set up the key" });
             if (item.action == "sign-in") row.Add(new Button(ToolBootstrapper.SignInToUnity) { text = "Sign in to Unity (one time)" });
+            if (item.action == SessionSchema.ActionTryAgain && CanTryAgain(item.turnId)) row.Add(new Button(TryAgain) { text = "Try again", tooltip = "Send the question again" });
             if (!string.IsNullOrEmpty(item.details))
             {
                 var details = item.details;
@@ -857,7 +867,9 @@ namespace UnityAgent
         void AnimateThinking()
         {
             var t = m_Transcript.Q<Label>(className: "ua-thinking");
-            if (t != null) t.text = "Thinking" + new string('.', (int)(EditorApplication.timeSinceStartup * 3) % 4);
+            var text = SessionRunner.ProgressText(m_Session?.id);
+            if (t == null || text == null) return;
+            t.text = text.EndsWith("…") ? text.TrimEnd('…') + new string('.', (int)(EditorApplication.timeSinceStartup * 3) % 4) : text;
         }
     }
 }

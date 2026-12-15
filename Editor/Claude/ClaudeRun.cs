@@ -88,6 +88,7 @@ namespace UnityAgent
                 ["CLAUDE_CODE_SYNC_PLUGIN_INSTALL"] = "1",
                 ["PATH"] = WindowsEnvironment.Combine(unityBinDir, Path.GetDirectoryName(claudeExe), WindowsEnvironment.GetFreshPath()),
             };
+            foreach (var limit in ConnectionLimits(Environment.GetEnvironmentVariable)) env[limit.Key] = limit.Value;
             var psi = ProcessRunner.CreateHiddenStartInfo(ProcessRunner.SystemExe("cmd.exe"), cmdArgs, AssistantPaths.ProjectRoot, env);
 
             AssistantLog.Info($"Starting Claude run {record.runId} ({request.Mode}); args: {ProcessRunner.JoinArgs(args)}");
@@ -100,6 +101,25 @@ namespace UnityAgent
             }
             run.SaveRecord();
             return run;
+        }
+
+        /// <summary>
+        /// Environment variables that make Claude Code give up on an API it can't reach after about two minutes.
+        /// Its own defaults wait 3 minutes and then 10 more. A value already set on the computer is left alone:
+        /// a proxy that holds replies back may need a longer wait.
+        /// </summary>
+        /// <param name="getVariable">Looks up a variable on this computer; null or empty when it isn't set.</param>
+        public static Dictionary<string, string> ConnectionLimits(Func<string, string> getVariable)
+        {
+            var limits = new Dictionary<string, string>
+            {
+                ["API_TIMEOUT_MS"] = "60000",
+                // The wait between tries doubles, so 7 retries take about a minute and 10 take three.
+                ["CLAUDE_CODE_MAX_RETRIES"] = "7",
+            };
+            foreach (var name in new List<string>(limits.Keys))
+                if (!string.IsNullOrEmpty(getVariable(name))) limits.Remove(name);
+            return limits;
         }
 
         static string Q(string path) => "\"" + path + "\"";

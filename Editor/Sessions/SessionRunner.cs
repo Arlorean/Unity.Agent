@@ -22,6 +22,7 @@ namespace UnityAgent
             public SessionRecord session;
             public ClaudeRun run;
             public SessionItem turn;
+            public RunProgress progress;
             public readonly HashSet<string> streamed = new HashSet<string>();
             public ResultEvent result;
             public double resultAt = -1;
@@ -55,6 +56,12 @@ namespace UnityAgent
         public static bool IsRunning(string sessionId) => sessionId != null && s_Live.ContainsKey(sessionId);
         public static int RunningCount => s_Live.Count;
 
+        /// <summary>What a running session is doing, for example "Waiting for Claude… 12s"; null when it isn't running.</summary>
+        public static string ProgressText(string sessionId) =>
+            sessionId != null && s_Live.TryGetValue(sessionId, out var live) ? live.progress.Describe(DateTime.UtcNow) : null;
+
+        static RunProgress NewProgress(ClaudeRun run) => new RunProgress(new DateTime(run.Record.startTimeUtcTicks, DateTimeKind.Utc));
+
         // ---------------- recovery ----------------
 
         static void Recover()
@@ -83,6 +90,7 @@ namespace UnityAgent
                 {
                     session = s,
                     run = run,
+                    progress = NewProgress(run),
                     turn = s.items.LastOrDefault(i => i.kind == SessionSchema.KindUser && i.id == run.Record.turnId)
                            ?? s.items.LastOrDefault(i => i.kind == SessionSchema.KindUser),
                 };
@@ -111,6 +119,26 @@ namespace UnityAgent
         public static void Send(SessionRecord s, string userText, SelectionContext.Snapshot selection)
         {
             if (string.IsNullOrWhiteSpace(userText)) return;
+            var context = SelectionContext.HasItems(selection) ? SelectionContext.Format(selection) : string.Empty;
+            Ask(s, userText, context, context.Length > 0 ? SelectionContext.Refs(selection) : new List<ContextRef>());
+        }
+
+        /// <summary>True when <paramref name="turnId"/> is the session's latest question and it can be sent again.</summary>
+        public static bool CanTryAgain(SessionRecord s, string turnId) =>
+            LastQuestion(s) is SessionItem last && last.id == turnId && CanSend(s, out _);
+
+        /// <summary>Sends the session's latest question again, with the context it had, as a new question.</summary>
+        public static void TryAgain(SessionRecord s)
+        {
+            var question = LastQuestion(s);
+            if (question == null) return;
+            Ask(s, question.text, question.context, question.contextRefs);
+        }
+
+        static SessionItem LastQuestion(SessionRecord s) => s?.items.LastOrDefault(i => i.kind == SessionSchema.KindUser);
+
+        static void Ask(SessionRecord s, string userText, string context, List<ContextRef> contextRefs)
+        {
             if (!CanSend(s, out var reason))
             {
                 AddItem(s, SessionSchema.KindNotice, reason);
@@ -126,7 +154,6 @@ namespace UnityAgent
                 s.mode = SessionSchema.ModeAsk;
             }
 
-            var context = SelectionContext.HasItems(selection) ? SelectionContext.Format(selection) : string.Empty;
             var user = new SessionItem
             {
                 id = NewItemId(),
@@ -137,7 +164,7 @@ namespace UnityAgent
                 model = ModelCatalog.RunId(EffectiveModel(s)),
                 effort = EffectiveEffort(s),
                 context = context,
-                contextRefs = selection != null && context.Length > 0 ? SelectionContext.Refs(selection) : new List<ContextRef>(),
+                contextRefs = contextRefs,
                 outcome = "running",
             };
             user.turnId = user.id;
@@ -164,7 +191,7 @@ namespace UnityAgent
                 var unityBin = ToolBootstrapper.UnityCliExe != null ? Path.GetDirectoryName(ToolBootstrapper.UnityCliExe) : null;
                 var dir = SessionStore.SessionDir(s.projectId, s.id);
                 var run = ClaudeRun.Start(request, ToolBootstrapper.ClaudeExe, key, unityBin, dir, s.items.Count, user.id);
-                s_Live[s.id] = new Live { session = s, run = run, turn = user };
+                s_Live[s.id] = new Live { session = s, run = run, turn = user, progress = NewProgress(run) };
                 s.state = SessionSchema.StateRunning;
             }
             catch (Exception ex)
@@ -288,6 +315,7 @@ namespace UnityAgent
         static void Apply(Live live, StreamEvent e)
         {
             var s = live.session;
+            live.progress.Apply(e, DateTime.UtcNow);
             switch (e)
             {
                 case InitEvent init:
@@ -335,7 +363,8 @@ namespace UnityAgent
                     break;
 
                 case ApiRetryEvent retry:
-                    AssistantLog.Warn($"Claude API retry {retry.Attempt}: {retry.Error}");
+                    AssistantLog.Warn($"Claude API retry {retry.Attempt} of {retry.MaxRetries}: {retry.Error}, " +
+                                      (retry.NoResponse ? "no reply" : retry.IsConnectionProblem ? "couldn't connect" : "HTTP " + retry.HttpStatus));
                     if (retry.Error == "billing_error" || retry.Error == "authentication_failed") live.lastAssistantError = retry.Error;
                     break;
 
@@ -475,7 +504,7 @@ namespace UnityAgent
             AssistantLog.Error("Claude run failed:\n" + detailText);
 
             var turnId = live.turn?.id;
-            switch (ErrorClassifier.Classify(live.result, live.lastAssistantError, err, live.lastToolError))
+            switch (ErrorClassifier.Classify(live.result, live.lastAssistantError, err, live.lastToolError, live.progress.Trouble))
             {
                 case FailureKind.BadKey:
                     KeyRejected = true;
@@ -489,6 +518,12 @@ namespace UnityAgent
                     break;
                 case FailureKind.MaxTurns:
                     AddError(s, turnId, "That question took too many steps, so I stopped. Try asking something smaller.", detailText, "");
+                    break;
+                case FailureKind.NoConnection:
+                    AddError(s, turnId, "Couldn't reach Claude. Check that other websites load, and turn off any VPN, then try again.", detailText, SessionSchema.ActionTryAgain);
+                    break;
+                case FailureKind.Busy:
+                    AddError(s, turnId, "Claude is too busy to answer right now. Wait a few minutes, then try again.", detailText, SessionSchema.ActionTryAgain);
                     break;
                 default:
                     AddError(s, turnId, "Something went wrong. Please tell " + AssistantPaths.SupportContact + ".", detailText, "");
@@ -536,12 +571,13 @@ namespace UnityAgent
         }
     }
 
-    public enum FailureKind { Other, BadKey, OutOfCredit, UnitySignIn, MaxTurns }
+    public enum FailureKind { Other, BadKey, OutOfCredit, UnitySignIn, MaxTurns, NoConnection, Busy }
 
     /// <summary>Turns technical failure signals into one of a few plain-language cases.</summary>
     public static class ErrorClassifier
     {
-        public static FailureKind Classify(ResultEvent result, string assistantError, string stderr, string lastToolError)
+        /// <param name="trouble">The API problem the run ended on (<see cref="RunProgress.Trouble"/>), or null.</param>
+        public static FailureKind Classify(ResultEvent result, string assistantError, string stderr, string lastToolError, ApiRetryEvent trouble = null)
         {
             var all = new StringBuilder();
             if (result != null)
@@ -558,6 +594,8 @@ namespace UnityAgent
                 return FailureKind.BadKey;
             if (result != null && result.Subtype == "error_max_turns")
                 return FailureKind.MaxTurns;
+            if (trouble != null && trouble.IsConnectionProblem) return FailureKind.NoConnection;
+            if (trouble != null && trouble.HttpStatus >= 500) return FailureKind.Busy;
             if (IsUnitySignInProblem(lastToolError))
                 return FailureKind.UnitySignIn;
             return FailureKind.Other;

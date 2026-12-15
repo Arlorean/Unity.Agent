@@ -4,6 +4,21 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.9] - 2026-12-15
+
+### Added
+- While an answer is on its way the chat says what is happening and for how long ("Starting…", "Waiting for
+  Claude… 12s", "Thinking…", "Writing…", "Working…") instead of always "Thinking…". If Claude can't be reached it
+  says so and shows that it is trying again.
+- A **Try again** button when Claude couldn't be reached or was too busy. It sends the question again with the same
+  context.
+
+### Changed
+- A question that can't reach Claude gives up with a clear message after about two minutes. Before, it could sit on
+  "Thinking…" for nearly 15. To wait longer (for example behind a proxy that holds replies back), set the
+  `API_TIMEOUT_MS` or `CLAUDE_CODE_MAX_RETRIES` environment variable on the computer.
+- The log says why each API retry happened: no reply, couldn't connect, or the HTTP status.
+
 ## [0.2.8] - 2026-12-14
 
 ### Fixed

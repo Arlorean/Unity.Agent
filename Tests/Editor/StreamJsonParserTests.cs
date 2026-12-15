@@ -140,6 +140,15 @@ namespace UnityAgent.Tests
         }
 
         [Test]
+        public void ErrorClassifier_TellsNoConnectionFromBusy()
+        {
+            var failed = new ResultEvent { IsError = true, ResultText = "API Error" };
+            Assert.AreEqual(FailureKind.NoConnection, ErrorClassifier.Classify(failed, "server_error", "", null, new ApiRetryEvent()));
+            Assert.AreEqual(FailureKind.Busy, ErrorClassifier.Classify(failed, "server_error", "", null, new ApiRetryEvent { HttpStatus = 529 }));
+            Assert.AreEqual(FailureKind.BadKey, ErrorClassifier.Classify(failed, "authentication_failed", "", null, new ApiRetryEvent { HttpStatus = 401 }));
+        }
+
+        [Test]
         public void FriendlyActivity_NeverShowsRawInput()
         {
             var input = new Dictionary<string, object> { ["command"] = "rm -rf secret-folder" };

@@ -27,6 +27,8 @@ namespace UnityAgent
         public const string StateError = "error";
         public const string StateInterrupted = "interrupted";
 
+        public const string ActionTryAgain = "try-again";
+
         public static string Now() => DateTime.UtcNow.ToString("o");
 
         public static string ToMode(AssistantMode m) => m == AssistantMode.DoIt ? ModeDoIt : ModeAsk;
@@ -118,7 +120,7 @@ namespace UnityAgent
         public string context = "";
         public List<ContextRef> contextRefs = new List<ContextRef>();
 
-        /// <summary>Error items: technical details for "Copy details", and an action ("key-setup", "sign-in").</summary>
+        /// <summary>Error items: technical details for "Copy details", and an action ("key-setup", "sign-in", "try-again").</summary>
         public string details = "";
         public string action = "";
 

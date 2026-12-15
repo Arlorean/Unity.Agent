@@ -69,7 +69,30 @@ namespace UnityAgent
     public sealed class ApiRetryEvent : StreamEvent
     {
         public int Attempt;
+        public int MaxRetries;
         public string Error;
+        /// <summary>The HTTP status the API answered with, or null when there was no answer at all.</summary>
+        public int? HttpStatus;
+        /// <summary>True when the request was sent but nothing came back in time.</summary>
+        public bool NoResponse;
+
+        /// <summary>True when the API couldn't be reached, as opposed to it answering with an error.</summary>
+        public bool IsConnectionProblem => HttpStatus == null;
+    }
+
+    /// <summary>A request is on its way to the API.</summary>
+    public sealed class RequestingEvent : StreamEvent
+    {
+    }
+
+    /// <summary>The API has started to answer.</summary>
+    public sealed class ReplyStartedEvent : StreamEvent
+    {
+    }
+
+    /// <summary>The model has started a stretch of thinking (the thoughts themselves aren't kept).</summary>
+    public sealed class ThinkingEvent : StreamEvent
+    {
     }
 
     public sealed class ResultEvent : StreamEvent
@@ -201,17 +224,39 @@ namespace UnityAgent
                 events.Add(new ApiRetryEvent
                 {
                     Attempt = (int)(Json.Num(obj, "attempt") ?? 0),
+                    MaxRetries = (int)(Json.Num(obj, "max_retries") ?? 0),
                     Error = Json.Str(obj, "error"),
+                    HttpStatus = (int?)Json.Num(obj, "error_status"),
+                    NoResponse = Json.Obj(obj, "no_response") != null,
                     IsSubagent = sub,
                 });
             }
-            // status, plugin_install, hook_* and others are informational.
+            else if (subtype == "status" && Json.Str(obj, "status") == "requesting")
+            {
+                events.Add(new RequestingEvent { IsSubagent = sub });
+            }
+            // plugin_install, hook_* and others are informational.
         }
 
         static void ParseStreamEvent(Dictionary<string, object> obj, List<StreamEvent> events, bool sub)
         {
             var ev = Json.Obj(obj, "event");
-            if (ev == null || Json.Str(ev, "type") != "content_block_delta") return;
+            switch (Json.Str(ev, "type"))
+            {
+                case "message_start":
+                    events.Add(new ReplyStartedEvent { IsSubagent = sub });
+                    break;
+                case "content_block_start" when Json.Str(Json.Obj(ev, "content_block"), "type") == "thinking":
+                    events.Add(new ThinkingEvent { IsSubagent = sub });
+                    break;
+                case "content_block_delta":
+                    ParseDelta(obj, ev, events, sub);
+                    break;
+            }
+        }
+
+        static void ParseDelta(Dictionary<string, object> obj, Dictionary<string, object> ev, List<StreamEvent> events, bool sub)
+        {
             var delta = Json.Obj(ev, "delta");
             if (delta == null || Json.Str(delta, "type") != "text_delta") return;
             var text = Json.Str(delta, "text");

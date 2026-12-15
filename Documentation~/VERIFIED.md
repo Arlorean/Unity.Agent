@@ -168,3 +168,15 @@ Sources: https://platform.claude.com/docs/en/api/models/list · https://platform
 - Latest release from `https://api.github.com/repos/git-for-windows/git/releases/latest`; the installers are `Git-<version>-64-bit.exe` and `Git-<version>-arm64.exe`. The installer and the installed `git.exe` are signed `CN=Johannes Schindelin, O=Johannes Schindelin, L=Bruehl, C=DE`.
 - The installer (`installer/install.iss` in git-for-windows/build-extra) has `PrivilegesRequired=none`. Run without admin rights it writes PATH and its registry keys under HKCU, so `/VERYSILENT /NORESTART /NOCANCEL /SP- /SUPPRESSMSGBOXES /o:PathOption=Cmd "/DIR=%LOCALAPPDATA%\Programs\Git"` installs it for the current user without a UAC prompt.
 - Not yet run end to end on a machine without Git (this machine already has it); the download, release parsing and signature check were tested.
+
+## 16. When the API can't be reached (checked 2026-12-15, Claude Code 2.1.332)
+
+Measured by running `claude -p` through a local proxy that either never answered or dropped every connection.
+
+| Item | Result |
+|---|---|
+| Start-up | Claude Code prints nothing for about 30 s when the API doesn't answer (17 s when connections are dropped); normally it takes 1 to 5 s. No setting was found for this. |
+| No answer, defaults | Seen on a user's machine with 2.1.340: the first `api_retry` comes about 4 minutes after the request, with `no_response: { waited_ms: 185000, retry_wait_ms: 599000 }`. There is one retry, so it takes about 14 minutes to fail. |
+| No answer, `API_TIMEOUT_MS=60000` | Both waits become 59 s. It fails about 2 minutes after the request. |
+| Connection dropped | `api_retry` with `error_status: null` and no `no_response`. The wait doubles from 0.6 s up to about 40 s. All 10 default retries take over 3 minutes; `CLAUDE_CODE_MAX_RETRIES=7` takes about 70 s. |
+| The failure itself | An `assistant` event with `error: "server_error"`, then a `result` with `subtype: "success"` and `is_error: true`. The text varies ("No response from API…", "Connection dropped (ECONNRESET)…"), so the last `api_retry` is used to recognise it. |
