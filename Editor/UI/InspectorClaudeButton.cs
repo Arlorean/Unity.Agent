@@ -1,122 +1,94 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using UnityEditor;
 using UnityEngine;
-using UnityEngine.UIElements;
 
 namespace UnityAgent
 {
     /// <summary>
     /// Puts a small Claude button in the Inspector header of every component whose script lives in the
-    /// project (not a package or Unity itself) and has no [HelpURL], in the slot where Unity would show the
-    /// help (?) icon. Pressing it attaches the component to the next message in the Unity Agent window, as if
-    /// it had been dragged there. The same action is in the component's ⋮ menu as "Ask Unity Agent About This".
+    /// project (not a package or Unity itself) and has no [HelpURL]. Pressing it attaches the component to the
+    /// next message in the Unity Agent window, as if it had been dragged there. The same action is in the
+    /// component's ⋮ menu as "Ask Unity Agent About This".
     /// </summary>
+    /// <remarks>
+    /// The button is one of Unity's own header items, the row that holds help and presets, so Unity gives it the
+    /// next free slot. Other tools add to the same row, and some only take a slot in Play mode (vInspector's
+    /// Save button), so a fixed position would overlap them.
+    /// </remarks>
     [InitializeOnLoad]
-    static class InspectorClaudeButton
+    public static class InspectorClaudeButton
     {
-        const string ButtonName = "ua-claude-help";
-        static double s_Next;
-        static Type s_InspectorType;
-        static PropertyInfo s_EditorProperty;
+        const BindingFlags AnyStatic = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+
+        static readonly Dictionary<Type, bool> s_WantedByType = new Dictionary<Type, bool>();
+        static GUIContent s_Content;
 
         static InspectorClaudeButton()
         {
             if (Application.isBatchMode) return;
-            s_InspectorType = typeof(Editor).Assembly.GetType("UnityEditor.InspectorWindow");
-            EditorApplication.update += Update;
+            EditorApplication.update += RegisterWhenReady;
         }
 
-        static void Update()
+        static void RegisterWhenReady()
         {
-            if (EditorApplication.timeSinceStartup < s_Next || s_InspectorType == null) return;
-            s_Next = EditorApplication.timeSinceStartup + 0.4;
             try
             {
-                foreach (EditorWindow w in Resources.FindObjectsOfTypeAll(s_InspectorType))
-                    Decorate(w.rootVisualElement);
+                if (!TryRegister()) return;
+                UnityEditorInternal.InternalEditorUtility.RepaintAllViews();
             }
             catch (Exception ex)
             {
                 // Inspector internals changed: stop quietly; the ⋮ menu item still works.
                 AssistantLog.Warn("Inspector Claude button disabled: " + ex.Message);
-                EditorApplication.update -= Update;
             }
+            EditorApplication.update -= RegisterWhenReady;
         }
 
-        static void Decorate(VisualElement root)
+        /// <summary>Adds the button after the header items already there. Adding it again does nothing.</summary>
+        /// <returns>False while Unity has no list to add to: it makes one when it draws its first header.</returns>
+        /// <exception cref="MissingMemberException">This version of Unity keeps its header items elsewhere.</exception>
+        public static bool TryRegister()
         {
-            root.Query<VisualElement>().Where(e => e.GetType().Name == "EditorElement").ForEach(element =>
-            {
-                // The header is an IMGUIContainer named "<Title>Header" inside an unnamed container (EditorElement's first child).
-                VisualElement header = null;
-                for (int i = 0; i < element.hierarchy.childCount && header == null; i++)
-                {
-                    var child = element.hierarchy[i];
-                    for (int j = 0; j < child.hierarchy.childCount; j++)
-                        if (child.hierarchy[j] is IMGUIContainer g && g.name.EndsWith("Header", StringComparison.Ordinal)) { header = child; break; }
-                }
-                if (header == null) return;
-                var targets = Targets(element);
-                bool wanted = targets.Count > 0 && targets.All(IsProjectScriptWithoutHelp);
-                var existing = header.Q<Button>(ButtonName);
-                if (!wanted)
-                {
-                    existing?.RemoveFromHierarchy();
-                    return;
-                }
-                if (existing != null) return;
-                header.Add(MakeButton(element));
-            });
+            var itemsField = typeof(EditorGUIUtility).GetField("s_EditorHeaderItemsMethods", AnyStatic)
+                ?? throw new MissingFieldException(nameof(EditorGUIUtility), "s_EditorHeaderItemsMethods");
+            var itemType = typeof(EditorGUIUtility).GetNestedType("HeaderItemDelegate", BindingFlags.Public | BindingFlags.NonPublic)
+                ?? throw new MissingMemberException(nameof(EditorGUIUtility), "HeaderItemDelegate");
+            if (!(itemsField.GetValue(null) is IList items)) return false;
+
+            var item = Delegate.CreateDelegate(itemType, typeof(InspectorClaudeButton).GetMethod(nameof(DrawHeaderItem), AnyStatic));
+            if (!items.Contains(item)) items.Add(item);
+            return true;
         }
 
-        static List<Component> Targets(VisualElement editorElement)
+        /// <summary>Draws the button in the slot Unity offers. Returns whether it used the slot.</summary>
+        static bool DrawHeaderItem(Rect slot, UnityEngine.Object[] targets)
         {
-            if (s_EditorProperty == null)
-                s_EditorProperty = editorElement.GetType().GetProperty("editor", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-            var editor = s_EditorProperty?.GetValue(editorElement) as Editor;
-            return editor == null ? new List<Component>() : editor.targets.OfType<Component>().ToList();
+            if (targets.Length == 0 || !targets.All(t => t is Component c && IsProjectScriptWithoutHelp(c))) return false;
+
+            s_Content ??= new GUIContent("", "Ask " + AssistantPaths.DisplayName + " about this component: adds it to your next message");
+            bool pressed = GUI.Button(slot, s_Content, EditorStyles.iconButton);
+            var icon = ClaudeIcon.Get(32);
+            if (icon != null) GUI.DrawTexture(slot, icon, ScaleMode.ScaleToFit);
+            if (pressed) AssistantWindow.AttachContext(targets);
+            return true;
         }
 
         /// <summary>A MonoBehaviour whose script is under Assets/ and has no [HelpURL].</summary>
         public static bool IsProjectScriptWithoutHelp(Component c)
         {
             if (!(c is MonoBehaviour mb)) return false;
-            if (mb.GetType().GetCustomAttributes(typeof(HelpURLAttribute), true).Length > 0) return false;
-            var script = MonoScript.FromMonoBehaviour(mb);
-            var path = script != null ? AssetDatabase.GetAssetPath(script) : null;
-            return !string.IsNullOrEmpty(path) && path.StartsWith("Assets/", StringComparison.Ordinal);
+            var type = mb.GetType();
+            if (!s_WantedByType.TryGetValue(type, out bool wanted))
+                s_WantedByType[type] = wanted = !type.IsDefined(typeof(HelpURLAttribute), true) && IsInProject(MonoScript.FromMonoBehaviour(mb));
+            return wanted;
         }
 
-        static Button MakeButton(VisualElement editorElement)
-        {
-            var b = new Button(() =>
-            {
-                var targets = Targets(editorElement);
-                if (targets.Count > 0) AssistantWindow.AttachContext(targets.Cast<UnityEngine.Object>().ToArray());
-            })
-            {
-                name = ButtonName,
-                tooltip = "Ask " + AssistantPaths.DisplayName + " about this component: adds it to your next message",
-            };
-            // Sits where Unity puts the help (?) icon, which project scripts without [HelpURL] leave empty.
-            var s = b.style;
-            s.position = Position.Absolute;
-            s.right = 43;
-            s.top = 3;
-            s.width = 16;
-            s.height = 16;
-            s.paddingLeft = s.paddingRight = s.paddingTop = s.paddingBottom = 0;
-            s.marginLeft = s.marginRight = s.marginTop = s.marginBottom = 0;
-            s.borderLeftWidth = s.borderRightWidth = s.borderTopWidth = s.borderBottomWidth = 0;
-            s.backgroundColor = Color.clear;
-            var img = new Image { image = ClaudeIcon.Get(32), scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
-            img.style.flexGrow = 1;
-            b.Add(img);
-            return b;
-        }
+        static bool IsInProject(MonoScript script) =>
+            script != null && AssetDatabase.GetAssetPath(script).StartsWith("Assets/", StringComparison.Ordinal);
 
         [MenuItem("CONTEXT/MonoBehaviour/Ask Unity Agent About This")]
         static void AskAboutThis(MenuCommand command)

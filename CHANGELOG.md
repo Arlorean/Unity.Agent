@@ -4,6 +4,13 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.10] - 2026-12-17
+
+### Fixed
+- The Claude button in a component's header no longer overlaps buttons that other tools put there, such as
+  vInspector's Save button, which only appears in Play mode. It is now one of Unity's own header items, so it
+  moves along to the next free place.
+
 ## [0.2.9] - 2026-12-15
 
 ### Added
