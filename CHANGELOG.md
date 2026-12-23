@@ -4,6 +4,23 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-23
+
+### Added
+- Do it mode can use git when you ask it to, for example "merge, commit, push" after a push was refused because
+  someone else had pushed first. It fetches, merges, settles the conflicts, checks that the project compiles,
+  commits and pushes. This also works in sessions started with an earlier version.
+  - Conflicts in scenes, prefabs and other Unity files are merged with the Editor's own merge tool (UnityYAMLMerge).
+    Nobody's git configuration is changed.
+  - It asks which to keep when both sides changed the same thing, and asks you to save first when an open scene or
+    prefab has unsaved changes.
+  - Force pushes, pushes to another branch and amended commits stay blocked.
+- In Ask mode it can look at git, and offers a merge or a push as a Do it button.
+
+### Changed
+- The `.claude/settings.json` created in new projects no longer blocks every `git push`, only forced ones. A project
+  that already has the file keeps it: remove its two `git push *` lines to allow pushing (see the owner guide).
+
 ## [0.2.10] - 2026-12-17
 
 ### Fixed

@@ -182,6 +182,7 @@ namespace UnityAgent
                     Mode = mode,
                     SessionId = string.IsNullOrEmpty(s.agentSessionId) ? null : s.agentSessionId,
                     Context = context,
+                    UnsavedPaths = SelectionContext.UnsavedPaths(),
                     Model = ModelCatalog.RunId(EffectiveModel(s)),
                     Effort = EffectiveEffort(s),
                     MaxTurns = project.maxTurns,

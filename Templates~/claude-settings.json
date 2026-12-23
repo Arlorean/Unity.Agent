@@ -15,10 +15,12 @@
       "Read(./**/*.aikey)",
       "Read(./.env)",
       "Read(./.env.*)",
-      "Bash(git push *)",
+      "Bash(git push --force*)",
+      "Bash(git push * --force*)",
       "Bash(git reset --hard *)",
       "Bash(rm -rf *)",
-      "PowerShell(git push *)",
+      "PowerShell(git push --force*)",
+      "PowerShell(git push * --force*)",
       "PowerShell(git reset --hard *)",
       "PowerShell(Remove-Item * -Recurse *)"
     ]

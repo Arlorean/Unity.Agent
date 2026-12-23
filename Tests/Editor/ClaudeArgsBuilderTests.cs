@@ -85,11 +85,44 @@ namespace UnityAgent.Tests
         [Test]
         public void SettingsJson_DeniesSecretsAndDestructiveCommands()
         {
-            var root = Json.Parse(ClaudeArgsBuilder.BuildSettingsJson());
-            var deny = Json.Arr(Json.Obj(root, "permissions"), "deny").Cast<string>().ToList();
-            CollectionAssert.Contains(deny, "Read(./**/*.aikey)");
-            CollectionAssert.Contains(deny, "Bash(git push *)");
-            CollectionAssert.Contains(deny, "PowerShell(git push *)");
+            foreach (var mode in new[] { AssistantMode.Ask, AssistantMode.DoIt })
+            {
+                var deny = DeniedIn(mode);
+                CollectionAssert.Contains(deny, "Read(./**/*.aikey)");
+                CollectionAssert.Contains(deny, "Bash(git reset --hard *)");
+            }
+        }
+
+        static System.Collections.Generic.List<string> DeniedIn(AssistantMode mode)
+        {
+            var root = Json.Parse(ClaudeArgsBuilder.BuildSettingsJson(mode));
+            return Json.Arr(Json.Obj(root, "permissions"), "deny").Cast<string>().ToList();
+        }
+
+        [Test]
+        public void AskMode_RefusesEveryPush()
+        {
+            CollectionAssert.IsSubsetOf(new[] { "Bash(git push *)", "PowerShell(git push *)" }, DeniedIn(AssistantMode.Ask));
+            Assert.IsFalse(ClaudeArgsBuilder.AllowedTools(AssistantMode.Ask).Any(t => t.Contains("git ")));
+        }
+
+        [Test]
+        public void DoItMode_PushesButNeverForces()
+        {
+            var allowed = ClaudeArgsBuilder.AllowedTools(AssistantMode.DoIt);
+            CollectionAssert.IsSubsetOf(new[] { "Bash(git push)", "PowerShell(git push)", "Bash(git merge --no-edit *)", "Bash(git commit -m *)" }, allowed);
+            Assert.IsFalse(allowed.Any(t => t.Contains("git push") && t.Contains("*")), "a wildcard push would allow --force");
+
+            var denied = DeniedIn(AssistantMode.DoIt);
+            CollectionAssert.DoesNotContain(denied, "Bash(git push *)");
+            CollectionAssert.IsSubsetOf(new[] { "Bash(git push --force*)", "Bash(git push * --force*)", "PowerShell(git push * -f*)", "Bash(git commit * --amend*)" }, denied);
+        }
+
+        [Test]
+        public void Commands_FitOnTheCommandLine()
+        {
+            var args = ClaudeArgsBuilder.Build(new ClaudeRunRequest { Mode = AssistantMode.DoIt }, new string('p', 260), new string('s', 260));
+            Assert.Less(ProcessRunner.JoinArgs(args).Length, 6000, "cmd.exe takes 8191 characters, and the redirections follow");
         }
 
         [Test]

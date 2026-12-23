@@ -123,13 +123,13 @@ namespace UnityAgent
             var toggle = new VisualElement();
             toggle.AddToClassList("ua-mode-toggle");
             m_Ask = ModeButton("Ask", "scenevis_visible_hover", "Ask: the assistant looks, explains and selects. It won't change your project.", SessionSchema.ModeAsk);
-            m_DoIt = ModeButton("Do it", "editicon.sml", "Do it: the assistant can also change files, scenes and assets. You can undo with Ctrl+Z, or ask " + AssistantPaths.SupportContact + " to revert it in git.", SessionSchema.ModeDoIt);
+            m_DoIt = ModeButton("Do it", "editicon.sml", "Do it: the assistant can also change files, scenes and assets, and merge, commit and push with git when you ask it to. You can undo changes in the Editor with Ctrl+Z, but not a commit or a push; ask " + AssistantPaths.SupportContact + " to revert those.", SessionSchema.ModeDoIt);
             toggle.Add(m_Ask);
             toggle.Add(m_DoIt);
             controls.Add(toggle);
             m_DoItHint = new Label("Can change your project · Ctrl+Z to undo");
             m_DoItHint.AddToClassList("ua-doit-hint");
-            m_DoItHint.tooltip = "Do it mode: the assistant can change your project. You can undo with Ctrl+Z, or ask " + AssistantPaths.SupportContact + " to revert it in git.";
+            m_DoItHint.tooltip = "Do it mode: the assistant can change your project, and use git when you ask it to. You can undo changes in the Editor with Ctrl+Z, but not a commit or a push; ask " + AssistantPaths.SupportContact + " to revert those.";
             controls.Add(m_DoItHint);
             var spacer = new VisualElement();
             spacer.AddToClassList("ua-spacer");

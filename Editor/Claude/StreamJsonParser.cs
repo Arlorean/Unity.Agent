@@ -389,6 +389,7 @@ namespace UnityAgent
                     var cmd = (Json.Str(input, "command") ?? string.Empty).TrimStart();
                     if (cmd.StartsWith("unity ", StringComparison.OrdinalIgnoreCase) || cmd.StartsWith("unity.exe", StringComparison.OrdinalIgnoreCase) || cmd == "unity")
                         return "Checking the scene in the Editor…";
+                    if (cmd.StartsWith("git ", StringComparison.OrdinalIgnoreCase)) return DescribeGit(cmd);
                     return "Running a command…";
                 }
                 case "WebSearch":
@@ -417,6 +418,23 @@ namespace UnityAgent
                     if (toolName != null && toolName.StartsWith("mcp__", StringComparison.Ordinal))
                         return "Using an Editor tool…";
                     return "Working…";
+            }
+        }
+
+        static string DescribeGit(string command)
+        {
+            var words = command.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            switch (words.Length > 1 ? words[1] : string.Empty)
+            {
+                case "fetch": return "Getting the latest changes from git…";
+                case "merge": return "Merging…";
+                case "mergetool":
+                case "checkout":
+                case "add":
+                case "rm": return "Settling the files to commit…";
+                case "commit": return "Committing…";
+                case "push": return "Pushing…";
+                default: return "Checking git…";
             }
         }
     }

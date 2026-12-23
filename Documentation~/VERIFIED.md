@@ -180,3 +180,17 @@ Measured by running `claude -p` through a local proxy that either never answered
 | No answer, `API_TIMEOUT_MS=60000` | Both waits become 59 s. It fails about 2 minutes after the request. |
 | Connection dropped | `api_retry` with `error_status: null` and no `no_response`. The wait doubles from 0.6 s up to about 40 s. All 10 default retries take over 3 minutes; `CLAUDE_CODE_MAX_RETRIES=7` takes about 70 s. |
 | The failure itself | An `assistant` event with `error: "server_error"`, then a `result` with `subtype: "success"` and `is_error: true`. The text varies ("No response from API…", "Connection dropped (ECONNRESET)…"), so the last `api_retry` is used to recognise it. |
+
+## 17. Git in Do it mode (checked 2026-12-23, Claude Code 2.1.352, Git 2.56.0, Unity 6000.6.11f1)
+
+Checked by running `claude -p` with this package's own flags and prompts in throwaway repositories with a diverged branch.
+
+| Item | Result |
+|---|---|
+| Read-only git | `git status`, `log`, `diff`, `ls-files`, `stash list` and `branch --show-current` run under `dontAsk` with no allow rule, in both modes. |
+| Exact rules | `Bash(git push)` and `Bash(git push origin HEAD)` allow just those commands (also with `2>&1`); `git push origin main` and `git push --force origin HEAD` are refused. `Bash(git add -- *)` allows quoted paths and refuses `git add -A`. |
+| Resumed sessions | A session whose recorded system prompt says never to push follows the git rule in the message header instead. |
+| UnityYAMLMerge | `merge -h -p --fallback none BASE REMOTE LOCAL MERGED` merges different properties of the same object, where git reports a conflict. When both sides changed one property it exits 1, names the property and leaves git's markers in the file. |
+| "Left" and "Right" | Left is the incoming side. The assistant once read it as the user's and offered each side's value as the other's, so the merge command renames them to "Incoming" and "User". |
+| Settings for one run | `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_n` and `GIT_CONFIG_VALUE_n` set the merge tool for the run without touching anyone's git configuration. |
+| Not checked | Signing in to GitHub from a run on a computer with no saved git sign-in. |

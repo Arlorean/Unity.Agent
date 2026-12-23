@@ -64,7 +64,7 @@ namespace UnityAgent
         /// Sent with every message too, because a resumed session keeps the system prompt from its first message.
         /// </summary>
         public const string CommandRule =
-            "Commands: only single commands starting with `unity` are allowed (no variables, here-strings, pipes or chaining); " +
+            "Commands: only single commands starting with `unity`, or `git` as the Git rule says, are allowed (no variables, here-strings, pipes or chaining); " +
             "pass C# to `unity command script eval` inline as one quoted argument. Use Read/Glob/Grep for files.";
 
         /// <summary>Sent with every message: replies must link what they mention so the user can click to select it.</summary>
@@ -72,8 +72,23 @@ namespace UnityAgent
             "Links: write every scene object, component or asset you mention as a link, e.g. [Door_03](unity://object/Level01/Building_A/Door_03) " +
             "or [Wall_Brick](unity://asset/Assets/Materials/Wall_Brick.mat); when you list scene objects with script eval, return their hierarchy paths so you can link them.";
 
-        /// <summary>Short header sent with every message: the mode (it can change between messages), the command rule and the link rule.</summary>
-        public static string ModeLine(AssistantMode mode) => "[" + (mode == AssistantMode.DoIt ? DoItRule : AskRule) + " " + CommandRule + " " + LinkRule + "]";
+        /// <summary>Short header sent with every message: the mode (it can change between messages), the command rule, the git rule and the link rule.</summary>
+        public static string ModeLine(AssistantMode mode) => "[" + (mode == AssistantMode.DoIt ? DoItRule : AskRule) + " " + CommandRule + " " + GitSupport.Rule(mode) + " " + LinkRule + "]";
+
+        /// <summary>The scenes and the prefab open in the Editor that have unsaved changes. Main thread.</summary>
+        /// <returns>Asset paths, or the name of a scene that has never been saved.</returns>
+        public static List<string> UnsavedPaths()
+        {
+            var paths = new List<string>();
+            for (int i = 0; i < EditorSceneManager.sceneCount; i++)
+            {
+                var scene = EditorSceneManager.GetSceneAt(i);
+                if (scene.isDirty) paths.Add(string.IsNullOrEmpty(scene.path) ? "a scene that was never saved" : scene.path);
+            }
+            var stage = PrefabStageUtility.GetCurrentPrefabStage();
+            if (stage != null && stage.scene.isDirty) paths.Add(stage.assetPath);
+            return paths;
+        }
 
         public static bool HasItems(Snapshot s) => s != null && (s.Selected.Count > 0 || s.Attached.Any(g => g.Count > 0));
 

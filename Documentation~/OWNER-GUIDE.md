@@ -20,10 +20,10 @@ This is for the person who looks after the tool (the "owner"). Teammates only ev
 In the project's `Packages/manifest.json`, add to `dependencies`:
 
 ```json
-"com.arlorean.unity-agent": "https://github.com/Arlorean/Unity.Agent.git#v0.2.10"
+"com.arlorean.unity-agent": "https://github.com/Arlorean/Unity.Agent.git#v0.3.0"
 ```
 
-Always **pin to a tag** (`#v0.2.10`). Without a tag, everyone gets whatever is on the default branch when their Unity resolves packages.
+Always **pin to a tag** (`#v0.3.0`). Without a tag, everyone gets whatever is on the default branch when their Unity resolves packages.
 
 ## 4. Project setup is automatic
 
@@ -37,6 +37,14 @@ An existing `CLAUDE.md` or `.claude/settings.json` is never changed, replaced or
 Afterwards, **commit** `CLAUDE.md`, `.claude/settings.json`, `Packages/manifest.json` and `Packages/packages-lock.json`, so teammates get the same. Adding to `CLAUDE.md` (how your key components are wired, naming rules, lighting budget, things never to change) makes answers more specific to your game.
 
 Optional: **Edit > Project Settings > Unity Agent** sets the maximum steps per question, whether **Do it** mode is offered at all, and the monthly AI budget for the budget bar. Commit `ProjectSettings/UnityAgent.json`.
+
+### Git in Do it mode
+
+In **Do it** mode people can ask the assistant to merge, commit and push. It uses the git sign-in already on their computer; if there is none, Git for Windows opens its sign-in window. It can't force a push, push to another branch, amend a commit or reset.
+
+- **Projects set up before 0.3.0:** the `.claude/settings.json` the package created blocks every push. Remove `Bash(git push *)` and `PowerShell(git push *)` from its `deny` list, or pushing stays blocked.
+- **Your rules in `CLAUDE.md` still apply.** If it says, for example, never to commit scenes, the assistant follows that in a merge too. Say there what should happen when a merge has a conflict in one.
+- To turn this off, turn off **Do it** mode, or add `Bash(git push *)` and `PowerShell(git push *)` to the project's `deny` list to block only pushing.
 
 Note: Claude Code ignores a project's own `.claude/settings.json` *allow* rules in headless runs, so the package passes its permissions on the command line itself.
 

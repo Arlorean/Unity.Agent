@@ -3,13 +3,13 @@
 **Install:** in Unity 6.6+, open **Window > Package Manager > + > Install package from git URL…** and paste:
 
 ```
-https://github.com/Arlorean/Unity.Agent.git#v0.2.10
+https://github.com/Arlorean/Unity.Agent.git#v0.3.0
 ```
 
 or add this line to `dependencies` in your project's `Packages/manifest.json`:
 
 ```json
-"com.arlorean.unity-agent": "https://github.com/Arlorean/Unity.Agent.git#v0.2.10"
+"com.arlorean.unity-agent": "https://github.com/Arlorean/Unity.Agent.git#v0.3.0"
 ```
 
 That's all: the project sets itself up. Open the assistant with the Claude button on the main toolbar, or **Tools > Unity Agent > Open**.
@@ -31,6 +31,7 @@ Claude Code, the Unity CLI and Unity's plugin for Claude Code are installed and 
 ## Using it
 
 - **Ask** (the default) looks, explains and selects things; it never changes your project. **Do it** lets it make changes; undo with Ctrl+Z.
+- In **Do it** mode you can also ask it to use git: "merge, commit, push" gets the latest changes, settles conflicts, checks that the project compiles and pushes. It merges scenes and prefabs with Unity's own merge tool, asks you when both sides changed the same thing, and never forces a push. Ctrl+Z doesn't undo a commit or a push.
 - Your current selection, and anything you drag into the window, is sent along as context. Click a context button's ✕ to leave it out.
 - Names in replies link to assets, objects and components: hover to highlight, click to select. Orange **Do it** buttons offer changes, with a confirmation.
 - Sessions are kept per project, can be searched (plain or AI search), organised in folders, hidden, and continued after restarting Unity.

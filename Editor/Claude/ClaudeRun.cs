@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using UnityEditor;
 using UnityEngine;
 
 namespace UnityAgent
@@ -72,7 +73,7 @@ namespace UnityAgent
             File.WriteAllText(systemPromptPath, LoadSystemPrompt(), s_Utf8NoBom);
 
             var settingsPath = Path.Combine(run.RunDir, "settings.json");
-            File.WriteAllText(settingsPath, ClaudeArgsBuilder.BuildSettingsJson(), s_Utf8NoBom);
+            File.WriteAllText(settingsPath, ClaudeArgsBuilder.BuildSettingsJson(request.Mode), s_Utf8NoBom);
 
             var args = ClaudeArgsBuilder.Build(request, systemPromptPath, settingsPath);
 
@@ -89,6 +90,8 @@ namespace UnityAgent
                 ["PATH"] = WindowsEnvironment.Combine(unityBinDir, Path.GetDirectoryName(claudeExe), WindowsEnvironment.GetFreshPath()),
             };
             foreach (var limit in ConnectionLimits(Environment.GetEnvironmentVariable)) env[limit.Key] = limit.Value;
+            var mergeTool = Path.Combine(EditorApplication.applicationContentsPath, "Tools", "UnityYAMLMerge.exe");
+            foreach (var variable in GitSupport.Environment(mergeTool, Environment.GetEnvironmentVariable)) env[variable.Key] = variable.Value;
             var psi = ProcessRunner.CreateHiddenStartInfo(ProcessRunner.SystemExe("cmd.exe"), cmdArgs, AssistantPaths.ProjectRoot, env);
 
             AssistantLog.Info($"Starting Claude run {record.runId} ({request.Mode}); args: {ProcessRunner.JoinArgs(args)}");
